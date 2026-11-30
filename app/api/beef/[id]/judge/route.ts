@@ -45,10 +45,13 @@ export async function POST(
 
   try {
     await executeJudgment(id);
+    return NextResponse.json({ ok: true });
   } catch (err) {
-    console.error("Judge error:", err);
+    console.error("Judgment error:", err);
+
+    // Reset to LIVE so user can retry
+    await prisma.beef.update({ where: { id }, data: { status: "LIVE" } });
+
     return NextResponse.json({ error: "The judge could not be reached. Try again." }, { status: 503 });
   }
-
-  return NextResponse.json({ ok: true });
 }

@@ -198,9 +198,9 @@ export async function judgeBeef(
   claim: string,
   messages: JudgeMessage[]
 ): Promise<JudgeResult> {
-  const picked = pickRandomJudge();
+  const availableJudges = JUDGES.filter((j) => !!process.env[j.envKey]);
 
-  if (!picked) {
+  if (availableJudges.length === 0) {
     return {
       winner: messages.length === 0 ? "CHALLENGER" : "CHALLENGER",
       decision: "No judge was available. The challenger wins by default.",
@@ -209,26 +209,44 @@ export async function judgeBeef(
     };
   }
 
-  const { judge, apiKey } = picked;
+  // Shuffle judges for random order, then try each until one succeeds
+  const shuffled = [...availableJudges].sort(() => Math.random() - 0.5);
   const prompt = buildPrompt(claim, messages);
 
-  let raw = "";
-  try {
-    raw = await judge.call(apiKey, prompt);
-  } catch (err) {
-    console.error(`Judge ${judge.id} failed:`, err);
-    throw new Error(`Judge ${judge.name} could not be reached`);
+  for (let i = 0; i < shuffled.length; i++) {
+    const judge = shuffled[i];
+    const apiKey = process.env[judge.envKey]!;
+
+    try {
+      console.log(`Attempting judgment with ${judge.name} (attempt ${i + 1}/${shuffled.length})...`);
+
+      const raw = await judge.call(apiKey, prompt);
+      const verdict = parseVerdict(raw);
+
+      if (verdict) {
+        console.log(`${judge.name} rendered verdict: ${verdict.winner}`);
+        return {
+          winner: verdict.winner,
+          decision: verdict.decision,
+          judgeId: judge.id,
+          judgeName: judge.name,
+        };
+      }
+
+      console.error(`${judge.name} returned unparseable verdict: ${raw.slice(0, 200)}`);
+      // Continue to next judge instead of throwing
+    } catch (err) {
+      console.error(`Judge ${judge.name} failed:`, err);
+      // Continue to next judge instead of throwing
+    }
   }
 
-  const verdict = parseVerdict(raw);
-  if (!verdict) {
-    throw new Error(`Judge ${judge.name} returned an unparseable verdict: ${raw.slice(0, 200)}`);
-  }
-
+  // All judges failed - return default verdict
+  console.error("All judges failed, returning default verdict");
   return {
-    winner: verdict.winner,
-    decision: verdict.decision,
-    judgeId: judge.id,
-    judgeName: judge.name,
+    winner: "CHALLENGER",
+    decision: "All AI judges were unavailable. The challenger wins by default.",
+    judgeId: "default",
+    judgeName: "Default",
   };
 }
