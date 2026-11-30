@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { sendBeefAcceptedEmail, sendBeefAcceptanceConfirmationEmail } from "@/lib/email";
+import { sendBeefAcceptedEmail } from "@/lib/email";
 import { notifyBeefAccepted } from "@/lib/push";
 import { stripe } from "@/lib/stripe";
 
