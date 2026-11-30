@@ -28,13 +28,11 @@ export async function POST() {
       );
     }
 
-    // Generate secret with proper encoding and algorithm
+    // speakeasy defaults to base32 + SHA1, which Google Authenticator expects
     const secret = speakeasy.generateSecret({
       name: `Beef:${user.username}`,
       issuer: "Beef",
-      length: 20, // Standard length for TOTP (Google Authenticator uses 20)
-      encoding: "base32",
-      algorithm: "sha1", // Google Authenticator prefers SHA1
+      length: 20,
     });
 
     // Generate QR code with error correction
