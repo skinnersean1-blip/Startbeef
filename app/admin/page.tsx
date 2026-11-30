@@ -7,7 +7,17 @@ import Link from "next/link";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
-type Tab = "overview" | "users" | "beefs" | "withdrawals" | "topics" | "interests" | "flagged";
+type Tab = "overview" | "users" | "beefs" | "withdrawals" | "fees" | "topics" | "interests" | "flagged";
+
+type FeeMonth = {
+  month: string;
+  earned: number;
+  feeCount: number;
+  transferred: number;
+  owed: number;
+  lastTransferredAt: string | null;
+  isCurrentMonth: boolean;
+};
 
 type Stats = {
   totalUsers: number;
@@ -126,7 +136,7 @@ function OverviewTab({ stats }: { stats: Stats | null }) {
     { label: "TOTAL USERS",       value: stats.totalUsers.toLocaleString(),        sub: `+${stats.newUsersThisWeek} this week` },
     { label: "TOTAL BEEFS",       value: stats.totalBeefs.toLocaleString(),        sub: `${stats.liveBeefs} live · ${stats.openBeefs} open` },
     { label: "TOTAL POT VOLUME",  value: fmt(stats.totalVolume),                   sub: `${stats.completedBeefs} completed` },
-    { label: "PLATFORM REVENUE",  value: fmt(stats.platformRevenue),               sub: "1.5% fee on all pots" },
+    { label: "PLATFORM REVENUE",  value: fmt(stats.platformRevenue),               sub: "Membership fees collected" },
     { label: "JUDGED IN 24H",     value: `${stats.judgedRate}%`,                   sub: "Completion rate" },
   ];
   return (
@@ -719,6 +729,114 @@ function WithdrawalsTab() {
   );
 }
 
+function monthLabel(month: string) {
+  const [y, m] = month.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString(undefined, { month: "long", year: "numeric", timeZone: "UTC" });
+}
+
+function FeesTab() {
+  const [months, setMonths] = useState<FeeMonth[]>([]);
+  const [totals, setTotals] = useState({ earned: 0, transferred: 0, owedFromClosedMonths: 0 });
+  const [loading, setLoading] = useState(true);
+  const [marking, setMarking] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+
+  const load = async () => {
+    setLoading(true);
+    const res = await fetch("/api/admin/fees");
+    const data = await res.json();
+    setMonths(data.months ?? []);
+    if (data.totals) setTotals(data.totals);
+    setLoading(false);
+  };
+
+  useEffect(() => { load(); }, []);
+
+  async function markTransferred(m: FeeMonth) {
+    if (!confirm(`Confirm you've sent ${fmt(m.owed)} from the User Funds bank account to the Operations bank account for ${monthLabel(m.month)}.`)) return;
+    setMarking(m.month);
+    setMsg(null);
+    const res = await fetch("/api/admin/fees", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ month: m.month }),
+    });
+    setMarking(null);
+    const d = await res.json();
+    if (res.ok) {
+      setMsg({ type: "ok", text: `${monthLabel(m.month)}: ${fmt(d.amount)} recorded as transferred.` });
+      load();
+    } else {
+      setMsg({ type: "err", text: d.error || "Something went wrong" });
+    }
+  }
+
+  if (loading) return <Spinner />;
+
+  return (
+    <div className="space-y-6">
+      <div className="bg-white border border-gray-200 rounded-xl p-6 shadow-sm">
+        <p className="text-xs font-bold tracking-widest text-gray-500 mb-2">TO TRANSFER NOW</p>
+        <p className={`text-3xl font-bold ${totals.owedFromClosedMonths > 0 ? "text-orange-500" : "text-gray-700"}`}>
+          {fmt(totals.owedFromClosedMonths)}
+        </p>
+        <p className="text-sm text-gray-500 mt-2">
+          Membership fees from finished months still sitting in the User Funds account.
+          Send this amount to the Operations account, then mark each month below.
+        </p>
+        <p className="text-xs text-gray-400 mt-3">
+          All time: {fmt(totals.earned)} earned · {fmt(totals.transferred)} transferred
+        </p>
+      </div>
+
+      {msg && (
+        <div className={`px-3 py-2 rounded text-xs ${msg.type === "ok" ? "text-green-600 bg-green-50" : "text-red-500 bg-red-50"}`}>
+          {msg.text}
+        </div>
+      )}
+
+      {months.length === 0 ? (
+        <div className="bg-white border border-gray-200 rounded-xl text-center py-8 shadow-sm">
+          <p className="text-gray-400 text-sm">No membership fees recorded yet.</p>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {months.map((m) => (
+            <div key={m.month} className="bg-white border border-gray-200 rounded-xl p-5 shadow-sm flex items-center justify-between gap-4 flex-wrap">
+              <div>
+                <p className="font-bold text-gray-800">
+                  {monthLabel(m.month)}
+                  {m.isCurrentMonth && <span className="ml-2 text-xs font-bold bg-blue-50 text-blue-500 px-2 py-0.5 rounded-full">IN PROGRESS</span>}
+                </p>
+                <p className="text-sm text-gray-500 mt-1">
+                  {fmt(m.earned)} earned from {m.feeCount} fee{m.feeCount === 1 ? "" : "s"}
+                  {m.transferred > 0 && <> · {fmt(m.transferred)} transferred</>}
+                </p>
+                {m.lastTransferredAt && (
+                  <p className="text-xs text-gray-400 mt-1">Marked {new Date(m.lastTransferredAt).toLocaleDateString()}</p>
+                )}
+              </div>
+              {m.isCurrentMonth ? (
+                <p className="text-xs text-gray-400">Transfer after the month ends</p>
+              ) : m.owed > 0 ? (
+                <button
+                  onClick={() => markTransferred(m)}
+                  disabled={marking === m.month}
+                  className="bg-orange-500 hover:bg-orange-600 text-white text-sm font-bold px-4 py-2 rounded-lg transition-colors disabled:opacity-50"
+                >
+                  {marking === m.month ? "..." : `Mark ${fmt(m.owed)} transferred`}
+                </button>
+              ) : (
+                <span className="text-xs font-bold px-2 py-1 rounded-full bg-green-50 text-green-600">TRANSFERRED</span>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function TopicsTab() {
   const [topics, setTopics]   = useState<Topic[]>([]);
   const [loading, setLoading] = useState(true);
@@ -957,6 +1075,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "beefs",        label: "Beefs"        },
   { id: "flagged",      label: "Flagged Content" },
   { id: "withdrawals",  label: "Withdrawals"  },
+  { id: "fees",         label: "Fees"         },
   { id: "topics",       label: "Topics"       },
   { id: "interests",    label: "Interests"    },
 ];
@@ -1028,6 +1147,7 @@ export default function AdminPage() {
         {tab === "beefs"       && <BeefsTab />}
         {tab === "flagged"     && <FlaggedTab />}
         {tab === "withdrawals" && <WithdrawalsTab />}
+        {tab === "fees"        && <FeesTab />}
         {tab === "topics"      && <TopicsTab />}
         {tab === "interests"   && <InterestsTab />}
       </div>

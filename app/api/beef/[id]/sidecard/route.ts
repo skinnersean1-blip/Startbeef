@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { stripe } from "@/lib/stripe";
 import { z } from "zod";
 
 export const dynamic = "force-dynamic";
@@ -148,28 +147,6 @@ export async function POST(
         sideVolume: { increment: netStake },
       },
     });
-
-    // Transfer membership fee to operations account (if configured)
-    if (process.env.BEEF_OPERATIONS_ACCOUNT_ID && membershipFee > 0) {
-      try {
-        await stripe.transfers.create({
-          amount: Math.round(membershipFee * 100), // Convert to cents
-          currency: "usd",
-          destination: process.env.BEEF_OPERATIONS_ACCOUNT_ID,
-          description: `Membership fee - Sidecard bet $${stake} on Beef ${beefId}`,
-          metadata: {
-            userId: session.user.id,
-            beefId,
-            type: "membership_fee",
-            stake: stake.toString(),
-          },
-        });
-        console.log(`Transferred $${membershipFee} membership fee to operations account`);
-      } catch (err) {
-        console.error("Failed to transfer membership fee:", err);
-        // Don't fail the bet if transfer fails - fee is already deducted
-      }
-    }
 
     return NextResponse.json({
       success: true,

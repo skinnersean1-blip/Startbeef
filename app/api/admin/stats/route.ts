@@ -28,7 +28,7 @@ export async function GET(_req: NextRequest) {
     prisma.beef.count({ where: { status: "LIVE" } }),
     prisma.beef.count({ where: { status: "COMPLETED" } }),
     prisma.transaction.aggregate({
-      where: { type: "PAYOUT", status: "COMPLETED" },
+      where: { type: { in: ["MEMBERSHIP_FEE", "COMMISSION"] }, status: "COMPLETED" },
       _sum: { amount: true },
     }),
     prisma.beef.aggregate({ _sum: { totalPot: true } }),
@@ -37,10 +37,8 @@ export async function GET(_req: NextRequest) {
     }),
   ]);
 
-  // Platform revenue = total pot volume * fee rate (1.5%)
   const totalVolume = potResult._sum.totalPot ?? 0;
-  const totalPayouts = feeResult._sum.amount ?? 0;
-  const platformRevenue = parseFloat((totalVolume * 0.015).toFixed(2));
+  const platformRevenue = parseFloat((feeResult._sum.amount ?? 0).toFixed(2));
 
   // Judgment rate calculation
   const startedCount = openBeefs + liveBeefs + completedBeefs;

@@ -4,7 +4,6 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { sendBeefAcceptedEmail, sendBeefAcceptanceConfirmationEmail } from "@/lib/email";
 import { notifyBeefAccepted } from "@/lib/push";
-import { stripe } from "@/lib/stripe";
 
 export const dynamic = "force-dynamic";
 
@@ -109,16 +108,6 @@ export async function POST(
       }),
     ]),
   ]);
-
-  if (process.env.BEEF_OPERATIONS_ACCOUNT_ID && membershipFee > 0) {
-    stripe.transfers.create({
-      amount: Math.round(membershipFee * 2 * 100),
-      currency: "usd",
-      destination: process.env.BEEF_OPERATIONS_ACCOUNT_ID,
-      description: `Membership fees - Beef ${id}`,
-      metadata: { beefId: id, type: "membership_fee", feePerUser: membershipFee.toString() },
-    }).catch((err) => console.error("Failed to transfer membership fees:", err));
-  }
 
   const responderName = (responderIsAnon || responder.isAnonymous)
     ? (responder.anonHandle ?? "GHOST")
