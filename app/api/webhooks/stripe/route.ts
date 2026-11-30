@@ -54,10 +54,13 @@ export async function POST(req: NextRequest) {
         }
 
         const userId = session.metadata.userId;
-        const amount = parseFloat(session.metadata.amount);
+        const amount = parseFloat(session.metadata.amount); // Amount with membership fee buffer
         const type = session.metadata.type || "DEPOSIT";
+        const membershipFee = session.metadata.membershipFee
+          ? parseFloat(session.metadata.membershipFee)
+          : 0;
 
-        // Update user's bank balance
+        // Update user's bank balance (includes membership fee buffer)
         const user = await prisma.user.update({
           where: { id: userId },
           data: {
@@ -67,9 +70,9 @@ export async function POST(req: NextRequest) {
           },
         });
 
-        console.log(`Updated user ${userId} balance: +$${amount} (new balance: $${user.bankBalance})`);
+        console.log(`Updated user ${userId} balance: +$${amount} (includes $${membershipFee} membership fee buffer) (new balance: $${user.bankBalance})`);
 
-        // Create transaction record
+        // Create transaction record for deposit
         await prisma.transaction.create({
           data: {
             userId,
@@ -81,7 +84,7 @@ export async function POST(req: NextRequest) {
           },
         });
 
-        console.log(`Created transaction record for user ${userId}`);
+        console.log(`Created ${type} transaction record for user ${userId}`);
 
         break;
       }

@@ -2,8 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { sendBeefAcceptedEmail, sendBeefAcceptanceConfirmationEmail } from "@/lib/email";
-import { notifyBeefAccepted } from "@/lib/push";
+import { sendBeefAcceptedEmail } from "@/lib/email";
+import { stripe } from "@/lib/stripe";
+
+const MEMBERSHIP_FEE_RATE = 0.015; // 1.5%
 
 export const dynamic = "force-dynamic";
 
@@ -21,18 +23,7 @@ export async function POST(
   const responderIsAnon = Boolean(body.responderIsAnon);
   const beef = await prisma.beef.findUnique({
     where: { id },
-    include: {
-      challenger: {
-        select: {
-          id: true,
-          email: true,
-          handle: true,
-          username: true,
-          anonHandle: true,
-          isAnonymous: true
-        }
-      }
-    },
+    include: { challenger: { select: { email: true, handle: true, username: true, anonHandle: true } } },
   });
 
   if (!beef) return NextResponse.json({ error: "Beef not found" }, { status: 404 });
@@ -56,88 +47,119 @@ export async function POST(
   const now = new Date();
   const endsAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
 
-  // TEST MODE: Accept without balance deduction
-  const updated = await prisma.beef.update({
-    where: { id },
-    data: {
-      responderId: session.user.id,
-      responderIsAnon,
-      status: "LIVE",
-      totalPot: beef.ante * 2,
-      startedAt: now,
-      endsAt,
-    },
-    select: { id: true, status: true, endsAt: true },
-  });
-  // Balance deduction disabled
-  // const [updated] = await prisma.$transaction([
-  //   prisma.beef.update({...}),
-  //   prisma.user.update({
-  //     where: { id: session.user.id },
-  //     data: { bankBalance: { decrement: beef.ante } },
-  //   }),
-  // ]);
+  // Calculate membership fee (1.5% from EACH user when beef goes live)
+  const membershipFee = parseFloat((beef.ante * MEMBERSHIP_FEE_RATE).toFixed(2));
+  const totalDeduction = beef.ante + membershipFee;
 
-  await prisma.transaction.create({
-    data: {
-      userId: session.user.id,
-      type: "ANTE",
-      amount: beef.ante,
-      status: "COMPLETED",
-      relatedBeefId: id,
-    },
-  });
+  // Update beef and deduct balance from BOTH users (ante + membership fee each)
+  const [updated] = await prisma.$transaction([
+    prisma.beef.update({
+      where: { id },
+      data: {
+        responderId: session.user.id,
+        responderIsAnon,
+        status: "LIVE",
+        totalPot: beef.ante * 2,
+        startedAt: now,
+        endsAt,
+      },
+      select: { id: true, status: true, endsAt: true },
+    }),
+    // Deduct from responder
+    prisma.user.update({
+      where: { id: session.user.id },
+      data: { bankBalance: { decrement: totalDeduction } },
+    }),
+    // Deduct from challenger too (beef just went LIVE)
+    prisma.user.update({
+      where: { id: beef.challengerId },
+      data: { bankBalance: { decrement: totalDeduction } },
+    }),
+  ]);
 
-  // Get responder details for notifications
-  const responder = await prisma.user.findUnique({
-    where: { id: session.user.id },
-    select: {
-      id: true,
-      email: true,
-      handle: true,
-      username: true,
-      anonHandle: true,
-      isAnonymous: true
-    },
-  });
+  // Create transaction records for BOTH users
+  await prisma.$transaction([
+    // Responder ante
+    prisma.transaction.create({
+      data: {
+        userId: session.user.id,
+        type: "ANTE",
+        amount: beef.ante,
+        status: "COMPLETED",
+        relatedBeefId: id,
+      },
+    }),
+    // Responder membership fee
+    prisma.transaction.create({
+      data: {
+        userId: session.user.id,
+        type: "MEMBERSHIP_FEE",
+        amount: membershipFee,
+        status: "COMPLETED",
+        relatedBeefId: id,
+      },
+    }),
+    // Challenger ante (now that beef is LIVE)
+    prisma.transaction.create({
+      data: {
+        userId: beef.challengerId,
+        type: "ANTE",
+        amount: beef.ante,
+        status: "COMPLETED",
+        relatedBeefId: id,
+      },
+    }),
+    // Challenger membership fee
+    prisma.transaction.create({
+      data: {
+        userId: beef.challengerId,
+        type: "MEMBERSHIP_FEE",
+        amount: membershipFee,
+        status: "COMPLETED",
+        relatedBeefId: id,
+      },
+    }),
+  ]);
 
-  if (!responder) {
-    return NextResponse.json({ error: "Responder not found" }, { status: 404 });
+  // Transfer BOTH membership fees to operations account (if configured)
+  const totalMembershipFees = membershipFee * 2; // Both users pay
+  if (process.env.BEEF_OPERATIONS_ACCOUNT_ID && totalMembershipFees > 0) {
+    try {
+      await stripe.transfers.create({
+        amount: Math.round(totalMembershipFees * 100), // Convert to cents
+        currency: "usd",
+        destination: process.env.BEEF_OPERATIONS_ACCOUNT_ID,
+        description: `Membership fees - Beef ${id} - $${beef.ante} ante (both users)`,
+        metadata: {
+          beefId: id,
+          challengerId: beef.challengerId,
+          responderId: session.user.id,
+          type: "membership_fee",
+          ante: beef.ante.toString(),
+          feePerUser: membershipFee.toString(),
+        },
+      });
+      console.log(`Transferred $${totalMembershipFees} total membership fees to operations account`);
+    } catch (err) {
+      console.error("Failed to transfer membership fees:", err);
+      // Don't fail the beef accept if transfer fails - fees are already deducted
+    }
   }
 
-  // Prepare display names
-  const responderName = (responderIsAnon || responder.isAnonymous)
-    ? (responder.anonHandle ?? "GHOST")
-    : `@${responder.handle || responder.username}`;
-
-  const challengerName = (beef.challengerIsAnon || beef.challenger.isAnonymous)
-    ? (beef.challenger.anonHandle ?? "GHOST")
-    : `@${beef.challenger.handle || beef.challenger.username}`;
-
-  // Notify CHALLENGER their beef was accepted — fire and forget
+  // Notify challenger their beef was accepted — fire and forget
   if (beef.challenger.email) {
-    sendBeefAcceptedEmail(
-      beef.challenger.id,
-      beef.challenger.email,
-      id,
-      beef.claim,
-      responderName
-    ).catch(() => {});
-  }
+    const responder = await prisma.user.findUnique({
+      where: { id: session.user.id },
+      select: { handle: true, username: true, anonHandle: true, isAnonymous: true },
+    });
+    const responderName = (responderIsAnon || responder?.isAnonymous)
+      ? (responder?.anonHandle ?? "GHOST")
+      : `@${responder?.handle || responder?.username}`;
 
-  // Notify RESPONDER they accepted the beef — fire and forget
-  if (responder.email) {
-    sendBeefAcceptanceConfirmationEmail(
-      responder.id,
-      responder.email,
-      id,
-      beef.claim,
-      challengerName
-    ).catch(() => {});
+    sendBeefAcceptedEmail(beef.challenger.email, id, beef.claim, responderName).catch((err) => {
+      console.error(`Failed to send beef accepted email to ${beef.challenger.email}:`, err);
+    });
   }
-
-  // Send push notifications
-  notifyBeefAccepted(id, beef.challengerId).catch(() => {});
 
   return NextResponse.json({ beef: updated });
 }
