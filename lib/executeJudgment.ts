@@ -76,10 +76,16 @@ export async function executeJudgment(beefId: string): Promise<void> {
   });
 
   const challengerWon = result.winner === "CHALLENGER";
+
+  // Send email notifications with error logging
   if (beef.challenger.email) {
-    sendBeefJudgedEmail(beef.challenger.email, beefId, beef.claim, challengerWon, challengerWon ? winnerPayout : 0).catch(() => {});
+    sendBeefJudgedEmail(beef.challenger.email, beefId, beef.claim, challengerWon, challengerWon ? winnerPayout : 0).catch((err) => {
+      console.error(`Failed to send judgment email to challenger ${beef.challenger.email}:`, err);
+    });
   }
   if (beef.responder?.email) {
-    sendBeefJudgedEmail(beef.responder.email, beefId, beef.claim, !challengerWon, !challengerWon ? winnerPayout : 0).catch(() => {});
+    sendBeefJudgedEmail(beef.responder.email, beefId, beef.claim, !challengerWon, !challengerWon ? winnerPayout : 0).catch((err) => {
+      console.error(`Failed to send judgment email to responder ${beef.responder.email}:`, err);
+    });
   }
 }

@@ -155,7 +155,10 @@ export async function POST(
     const responderName = (responderIsAnon || responder?.isAnonymous)
       ? (responder?.anonHandle ?? "GHOST")
       : `@${responder?.handle || responder?.username}`;
-    sendBeefAcceptedEmail(beef.challenger.email, id, beef.claim, responderName).catch(() => {});
+
+    sendBeefAcceptedEmail(beef.challenger.email, id, beef.claim, responderName).catch((err) => {
+      console.error(`Failed to send beef accepted email to ${beef.challenger.email}:`, err);
+    });
   }
 
   return NextResponse.json({ beef: updated });
