@@ -3,7 +3,6 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { sendBeefAcceptedEmail } from "@/lib/email";
-import { notifyBeefAccepted } from "@/lib/push";
 import { stripe } from "@/lib/stripe";
 
 const MEMBERSHIP_FEE_RATE = 0.015; // 1.5%
