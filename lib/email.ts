@@ -131,6 +131,34 @@ export async function sendBeefAcceptanceConfirmationEmail(
 const escapeHtml = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
+export async function sendInvitationEmail(opts: {
+  to: string;
+  inviterName: string;
+  code: string;
+  expiresAt: Date;
+  note?: string;
+}) {
+  const { to, inviterName, code, expiresAt, note } = opts;
+  const url = `${BASE_URL}/auth/signup?invite=${encodeURIComponent(code)}&email=${encodeURIComponent(to)}`;
+  const expires = expiresAt.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+  await getResend().emails.send({
+    from: FROM,
+    to,
+    subject: `${inviterName} invited you to Beef`,
+    html: emailShell(
+      "YOU'RE INVITED",
+      `<p style="font-size:20px;font-weight:700;margin:0 0 16px;">Welcome to Beef.</p>
+       <p><strong>${escapeHtml(inviterName)}</strong> thinks you can hold your own, so they used one of their invites on you.</p>
+       ${note ? `<p style="border-left:3px solid #D4A574;padding-left:12px;color:#A89885;">"${escapeHtml(truncate(note, 280))}"</p>` : ""}
+       <p>Beef is an invite-only arena for settling arguments. Post a claim, put money behind it, and go head to head with anyone who says you're wrong. An AI judge reads the whole debate and picks the winner, and the winner takes the pot.</p>
+       <p>You can also back the side you think is right in other people's debates, or just watch it all go down.</p>
+       ${bigButton(url, "ACCEPT YOUR INVITE")}
+       <p style="color:#A89885;font-size:13px;">Your invite code is <strong style="color:#D4A574;font-family:monospace;letter-spacing:0.1em;">${escapeHtml(code)}</strong>. It works once and expires ${expires}.</p>
+       <p style="color:#A89885;font-size:12px;">You must be 18 or older to join. If you weren't expecting this, you can ignore this email.</p>`
+    ),
+  });
+}
+
 export async function sendTimeCounterEmail(
   challengerUserId: string,
   challengerEmail: string,

@@ -306,6 +306,8 @@ model Invitation {
   status      String    @default("PENDING") // PENDING, ACCEPTED, EXPIRED
   expiresAt   DateTime
   usedAt      DateTime?
+  sentToEmail String?   // last address the inviter emailed this code to
+  sentAt      DateTime?
 
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt

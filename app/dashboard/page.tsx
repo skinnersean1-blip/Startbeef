@@ -5,6 +5,7 @@ import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { BackButton } from "@/components/BackButton";
+import { InviteEmailForm } from "@/components/InviteEmailForm";
 
 type Beef = {
   id: string;
@@ -38,6 +39,8 @@ type Invitation = {
   createdAt: string;
   expiresAt: string;
   usedAt: string | null;
+  sentToEmail: string | null;
+  sentAt: string | null;
   invitee: {
     username: string;
     handle: string | null;
@@ -342,7 +345,7 @@ export default function DashboardPage() {
               <div className="card-beef mb-6">
                 <h3 className="text-xl font-bold mb-4">YOUR INVITATION CODES</h3>
                 <p className="text-beef-text-muted mb-6">
-                  Share these exclusive codes with friends who would thrive in serious debate. Each code can be used once.
+                  Share these exclusive codes with friends who would thrive in serious debate. Email an invite straight from here, or copy the link. Each code can be used once.
                 </p>
                 <div className="grid gap-4">
                   {invitations.map((inv) => (
@@ -396,9 +399,19 @@ export default function DashboardPage() {
                         </div>
                       )}
                       {inv.status === "PENDING" && (
-                        <div className="text-xs text-beef-text-muted mt-2">
-                          Expires {new Date(inv.expiresAt).toLocaleDateString()}
-                        </div>
+                        <>
+                          <div className="text-xs text-beef-text-muted mt-2">
+                            Expires {new Date(inv.expiresAt).toLocaleDateString()}
+                          </div>
+                          <InviteEmailForm
+                            invitationId={inv.id}
+                            sentToEmail={inv.sentToEmail}
+                            sentAt={inv.sentAt}
+                            onSent={(email, sentAt) =>
+                              setInvitations((list) => list.map((i) => (i.id === inv.id ? { ...i, sentToEmail: email, sentAt } : i)))
+                            }
+                          />
+                        </>
                       )}
                     </div>
                   ))}

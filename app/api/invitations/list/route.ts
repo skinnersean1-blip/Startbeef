@@ -35,6 +35,8 @@ export async function GET(req: NextRequest) {
         createdAt: inv.createdAt,
         expiresAt: inv.expiresAt,
         usedAt: inv.usedAt,
+        sentToEmail: inv.sentToEmail,
+        sentAt: inv.sentAt,
         invitee: inv.invitee
           ? {
               username: inv.invitee.username,

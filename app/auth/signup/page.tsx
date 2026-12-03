@@ -33,6 +33,8 @@ function SignUpForm() {
       setInvitationCode(code);
       validateInviteCode(code);
     }
+    const invitedEmail = searchParams.get("email");
+    if (invitedEmail) setFormData((prev) => (prev.email ? prev : { ...prev, email: invitedEmail }));
   }, [searchParams]);
 
   const validateInviteCode = async (code: string) => {
