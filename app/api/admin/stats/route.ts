@@ -75,7 +75,7 @@ async function getMoneyInPlay() {
     lastWeek: { ...lastWeek, label: `${formatDay(periods.lastWeek.from)} – ${formatDay(lastDayOfWeek)}` },
     ytd: {
       ...ytd,
-      label: periods.ytd.from < ACCOUNTING_START ? `Since ${formatDay(ACCOUNTING_START)} (start of real books)` : `Since ${formatDay(periods.ytd.from)}`,
+      label: periods.ytd.from < ACCOUNTING_START ? `Since ${formatDay(ACCOUNTING_START)} (production start)` : `Since ${formatDay(periods.ytd.from)}`,
     },
   };
 }

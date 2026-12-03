@@ -165,39 +165,41 @@ function OverviewTab({ stats }: { stats: Stats | null }) {
   const e = stats.engagement;
   const since = new Date(stats.accountingStart).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 
+  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
   const engagementTiles = [
-    { label: "TOTAL USERS",   value: e.totalUsers.toLocaleString(), sub: `${e.totalUsers - e.testUsers} real · ${e.testUsers} test · +${e.newUsersThisWeek} this week` },
-    { label: "TOTAL BEEFS",   value: e.totalBeefs.toLocaleString(), sub: `${e.liveBeefs} live · ${e.openBeefs} open · ${e.completedBeefs} completed` },
-    { label: "JUDGED IN 24H", value: `${e.judgedRate}%`,            sub: "Completion rate" },
+    { label: "REGISTERED USERS", value: e.totalUsers.toLocaleString(), sub: `${e.totalUsers - e.testUsers} production · ${e.testUsers} test · ${e.newUsersThisWeek} new (7d)` },
+    { label: "TOTAL DEBATES",    value: e.totalBeefs.toLocaleString(), sub: `${e.liveBeefs} in progress · ${e.openBeefs} open · ${e.completedBeefs} settled` },
+    { label: "SETTLEMENT RATE",  value: `${e.judgedRate}%`,            sub: "Debates settled vs. started" },
   ];
 
   const mip = stats.moneyInPlay;
-  const playedSub = (p: PlayedPeriod) =>
-    `${p.label} · ${p.beefsStarted} beef${p.beefsStarted === 1 ? "" : "s"} · ${fmt(p.antes)} antes · ${fmt(p.sideBets)} side bets`;
+  const volumeSub = (p: PlayedPeriod) =>
+    `${p.label} · ${plural(p.beefsStarted, "debate")} · ${fmt(p.antes)} entry stakes · ${fmt(p.sideBets)} prediction market`;
   const moneyTiles = [
     {
-      label: "CURRENT AMOUNT LIVE",
+      label: "OPEN STAKES",
       value: fmt(mip.current.total),
-      sub: `${fmt(mip.current.livePots + mip.current.liveSideBets)} in ${mip.current.liveBeefs} live beef${mip.current.liveBeefs === 1 ? "" : "s"} (incl. ${fmt(mip.current.liveSideBets)} side bets) · ${fmt(mip.current.openAntes)} offered in ${mip.current.openBeefs} open challenge${mip.current.openBeefs === 1 ? "" : "s"}`,
+      sub: `${fmt(mip.current.livePots + mip.current.liveSideBets)} committed across ${plural(mip.current.liveBeefs, "active debate")} (incl. ${fmt(mip.current.liveSideBets)} prediction market) · ${fmt(mip.current.openAntes)} pending across ${plural(mip.current.openBeefs, "open challenge")}`,
     },
-    { label: "YESTERDAY", value: fmt(mip.yesterday.total), sub: playedSub(mip.yesterday) },
-    { label: "LAST WEEK", value: fmt(mip.lastWeek.total), sub: playedSub(mip.lastWeek) },
-    { label: "YEAR TO DATE", value: fmt(mip.ytd.total), sub: playedSub(mip.ytd) },
+    { label: "PRIOR DAY VOLUME",  value: fmt(mip.yesterday.total), sub: volumeSub(mip.yesterday) },
+    { label: "PRIOR WEEK VOLUME", value: fmt(mip.lastWeek.total),  sub: volumeSub(mip.lastWeek) },
+    { label: "YTD VOLUME",        value: fmt(mip.ytd.total),       sub: volumeSub(mip.ytd) },
   ];
 
   const realTiles = [
-    { label: "SHOULD BE IN STRIPE", value: fmt(stats.real.shouldBeInStripe), sub: "User funds + money in live beefs + fees not yet transferred. Compare to your Stripe balance." },
-    { label: "USER FUNDS",          value: fmt(stats.real.userFunds),        sub: "Owed to real users (bank balances)" },
-    { label: "MEMBERSHIP FEES",     value: fmt(stats.real.feesEarned),       sub: `${fmt(stats.real.feesUntransferred)} not yet transferred to Operations` },
-    { label: "DEPOSITS / WITHDRAWALS", value: `${fmt(stats.real.deposits)} / ${fmt(stats.real.withdrawals)}`, sub: `Since ${since}` },
+    { label: "EXPECTED PROCESSOR BALANCE", value: fmt(stats.real.shouldBeInStripe), sub: "Customer balances + committed stakes + unremitted fees. Reconcile against the Stripe balance." },
+    { label: "CUSTOMER BALANCES",          value: fmt(stats.real.userFunds),        sub: "Liability owed to production accounts" },
+    { label: "MEMBERSHIP FEE REVENUE",     value: fmt(stats.real.feesEarned),       sub: `${fmt(stats.real.feesUntransferred)} pending transfer to Operations` },
+    { label: "DEPOSITS / WITHDRAWALS",     value: `${fmt(stats.real.deposits)} / ${fmt(stats.real.withdrawals)}`, sub: `Since ${since}` },
   ];
 
   const testTiles = [
-    { label: "POT VOLUME",            value: fmt(stats.test.potVolume),           sub: "Test-mode beefs (antes were never collected)" },
-    { label: "PAYOUTS",               value: fmt(stats.test.payouts),             sub: "Credited to winners from uncollected pots" },
-    { label: "DEPOSITS / WITHDRAWALS", value: `${fmt(stats.test.deposits)} / ${fmt(stats.test.withdrawals)}`, sub: "Mostly Stripe test cards; the real $25 is carried into the real books" },
-    { label: "FEES",                  value: fmt(stats.test.fees),                sub: "From test-money side bets. Not owed to Operations." },
-    { label: "TEST ACCOUNT BALANCES", value: fmt(stats.test.testAccountBalances), sub: "Play money held by @test accounts" },
+    { label: "STAKE VOLUME",          value: fmt(stats.test.potVolume),           sub: "Test-mode debates (stakes were not collected)" },
+    { label: "PAYOUTS",               value: fmt(stats.test.payouts),             sub: "Credited to winners from uncollected stakes" },
+    { label: "DEPOSITS / WITHDRAWALS", value: `${fmt(stats.test.deposits)} / ${fmt(stats.test.withdrawals)}`, sub: "Primarily Stripe test-mode transactions; $25 of live deposits carried into production" },
+    { label: "FEE REVENUE",           value: fmt(stats.test.fees),                sub: "From test-mode prediction-market positions. Not remitted." },
+    { label: "TEST ACCOUNT BALANCES", value: fmt(stats.test.testAccountBalances), sub: "Non-monetary balances on test accounts" },
   ];
 
   const tile = (t: { label: string; value: string; sub: string }, muted = false) => (
@@ -211,21 +213,21 @@ function OverviewTab({ stats }: { stats: Stats | null }) {
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-xs font-bold tracking-widest text-gray-500 mb-3">ENGAGEMENT</p>
+        <p className="text-xs font-bold tracking-widest text-gray-500 mb-3">PLATFORM ACTIVITY</p>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">{engagementTiles.map((t) => tile(t))}</div>
       </div>
 
       <div>
         <div className="flex items-center justify-between gap-3 mb-3 flex-wrap">
-          <p className="text-xs font-bold tracking-widest text-gray-500">MONEY IN PLAY</p>
-          <p className="text-xs text-gray-400">Real accounts · Pacific time · refreshes every 30s</p>
+          <p className="text-xs font-bold tracking-widest text-gray-500">STAKE VOLUME</p>
+          <p className="text-xs text-gray-400">Production accounts · Pacific Time (PT) · Auto-refresh 30s</p>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">{moneyTiles.map((t) => tile(t))}</div>
       </div>
 
       <div>
         <div className="flex items-center justify-between gap-3 mb-3 flex-wrap">
-          <p className="text-xs font-bold tracking-widest text-gray-500">FINANCIALS</p>
+          <p className="text-xs font-bold tracking-widest text-gray-500">FINANCIAL SUMMARY</p>
           <div className="inline-flex rounded-full border border-gray-200 p-0.5 bg-white">
             {(["real", "test"] as const).map((b) => (
               <button
@@ -235,15 +237,15 @@ function OverviewTab({ stats }: { stats: Stats | null }) {
                   books === b ? (b === "real" ? "bg-orange-500 text-white" : "bg-gray-600 text-white") : "text-gray-500 hover:text-gray-800"
                 }`}
               >
-                {b === "real" ? "REAL" : "TEST"}
+                {b === "real" ? "PRODUCTION" : "TEST"}
               </button>
             ))}
           </div>
         </div>
         <p className="text-xs text-gray-400 mb-3">
           {books === "real"
-            ? `Real money since ${since}. @test accounts are excluded.`
-            : `Test-mode activity before ${since}. Kept for reference only; none of this is real money.`}
+            ? `Production activity since ${since}. Test accounts excluded.`
+            : `Pre-launch test activity before ${since}. Reference only; not real funds.`}
         </p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {books === "real" ? realTiles.map((t) => tile(t)) : testTiles.map((t) => tile(t, true))}
