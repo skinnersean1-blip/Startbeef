@@ -11,7 +11,7 @@ export function HeroCTA() {
   return (
     <div className="flex gap-3 flex-wrap">
       {!session?.user && (
-        <Link href="/auth/signup">
+        <Link href="/beef/new">
           <button className="btn-primary text-sm px-8 py-4">
             START A BEEF
           </button>

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useState, useRef, useEffect } from "react";
 import { BankBadge } from "./BankBadge";
 import { MessagesBadge } from "./MessagesBadge";
+import { InviteGateButton } from "./InviteGate";
 
 export function AuthHeader() {
   const { data: session, status } = useSession();
@@ -91,14 +92,12 @@ export function AuthHeader() {
 
   return (
     <div className="flex gap-2 sm:gap-4">
-      <Link href="/auth/signin">
-        <button className="btn-secondary text-xs sm:text-sm px-4 sm:px-6 py-3">
-          SIGN IN
-        </button>
-      </Link>
-      <Link href="/auth/signup">
+      <InviteGateButton className="btn-secondary text-xs sm:text-sm px-4 sm:px-6 py-3">
+        SIGN IN
+      </InviteGateButton>
+      <Link href="/beef/new" className="hidden sm:block">
         <button className="btn-primary text-xs sm:text-sm px-4 sm:px-6 py-3">
-          JOIN
+          START A BEEF
         </button>
       </Link>
     </div>

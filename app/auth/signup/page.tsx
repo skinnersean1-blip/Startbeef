@@ -168,7 +168,7 @@ function SignUpForm() {
                 onChange={(e) => {
                   const code = e.target.value.toUpperCase();
                   setInvitationCode(code);
-                  if (code.length >= 13) {
+                  if (code.length >= 14) {
                     validateInviteCode(code);
                   } else {
                     setInviteValidated(false);
@@ -183,14 +183,14 @@ function SignUpForm() {
                     : "border-beef-border focus:border-beef-gold"
                 }`}
                 placeholder="BEEF-XXXX-XXXX"
-                maxLength={13}
+                maxLength={14}
               />
               {inviteValidated && invitedBy && (
                 <p className="text-xs text-green-400 mt-2">
                   ✓ Valid! Invited by <span className="font-bold">{invitedBy}</span>
                 </p>
               )}
-              {!inviteValidated && invitationCode.length >= 13 && (
+              {!inviteValidated && invitationCode.length >= 14 && (
                 <p className="text-xs text-red-400 mt-2">
                   Invalid or expired invitation code
                 </p>

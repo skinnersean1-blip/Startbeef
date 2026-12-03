@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import Link from "next/link";
 import { BackButton } from "@/components/BackButton";
+import { InviteGateCard } from "@/components/InviteGate";
 
 type Step = 1 | 2 | 3;
 
@@ -49,16 +50,8 @@ function StartBeefForm() {
 
   if (!session?.user) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="card-beef max-w-md w-full text-center">
-          <p className="section-label mb-4">IDENTITY GATE</p>
-          <h2 className="text-3xl font-bold mb-4">SIGN IN TO START A BEEF</h2>
-          <p className="text-muted mb-8">You need an account to challenge someone. Watching is free.</p>
-          <div className="flex flex-col gap-3">
-            <Link href="/auth/signin" className="btn-primary text-center">SIGN IN</Link>
-            <Link href="/auth/signup" className="btn-secondary text-center">CREATE ACCOUNT</Link>
-          </div>
-        </div>
+      <div className="min-h-screen flex items-center justify-center px-4">
+        <InviteGateCard title="MEMBERS START BEEFS" subtitle="Watching is free. Throwing down takes an invite." />
       </div>
     );
   }
