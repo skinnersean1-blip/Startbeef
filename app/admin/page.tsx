@@ -7,7 +7,7 @@ import Link from "next/link";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
-type Tab = "overview" | "users" | "beefs" | "withdrawals" | "fees" | "topics" | "interests" | "flagged";
+type Tab = "overview" | "users" | "beefs" | "withdrawals" | "fees" | "insights" | "interests" | "flagged";
 
 type FeeMonth = {
   month: string;
@@ -23,6 +23,7 @@ type PlayedPeriod = { total: number; antes: number; sideBets: number; beefsStart
 
 type Stats = {
   accountingStart: string;
+  debateActivity: { pending: number; inProgress: number; prevDay: number; prevWeek: number; ytd: number };
   moneyInPlay: {
     current: { total: number; livePots: number; liveSideBets: number; liveBeefs: number; openAntes: number; openBeefs: number };
     yesterday: PlayedPeriod;
@@ -98,7 +99,25 @@ type Withdrawal = {
   user: { email: string | null; handle: string | null; username: string; anonHandle: string | null; isAnonymous: boolean; bankBalance: number } | null;
 };
 
-type Topic = { name: string; count: number; volume: number; completed: number };
+type InsightDebate = {
+  id: string; claim: string; categories: string[]; status: string; staked: number; entries: number;
+  messages: number; sideBets: number; crowdSplit: number | null; crowdShareOnLoser: number | null;
+};
+
+type InsightsData = {
+  period: "day" | "week" | "ytd" | "all";
+  headline: {
+    debates: number; staked: number; participants: number; entries: number;
+    topCategoryByDebates: { name: string; debates: number } | null;
+    topCategoryByStakes: { name: string; staked: number } | null;
+  };
+  categories: {
+    name: string; debates: number; staked: number; avgPot: number; entries: number; avgEntries: number;
+    participants: number; crowdSplit: number | null; judged: number; claimsUpheld: number | null; upsets: number;
+  }[];
+  terms: { term: string; debates: number; staked: number; entries: number; topCategory: string | null }[];
+  lists: { mostEntries: InsightDebate[]; highestStakes: InsightDebate[]; mostContested: InsightDebate[]; upsets: InsightDebate[] };
+};
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -169,11 +188,17 @@ function OverviewTab({ stats }: { stats: Stats | null }) {
 
   const engagementTiles = [
     { label: "REGISTERED USERS", value: e.totalUsers.toLocaleString(), sub: `${e.totalUsers - e.testUsers} production · ${e.testUsers} test · ${e.newUsersThisWeek} new (7d)` },
-    { label: "TOTAL DEBATES",    value: e.totalBeefs.toLocaleString(), sub: `${e.liveBeefs} in progress · ${e.openBeefs} open · ${e.completedBeefs} settled` },
-    { label: "SETTLEMENT RATE",  value: `${e.judgedRate}%`,            sub: "Debates settled vs. started" },
+    { label: "TOTAL DEBATES",    value: e.totalBeefs.toLocaleString(), sub: `${e.liveBeefs} in progress · ${e.openBeefs} open · ${e.completedBeefs} judged · all accounts` },
   ];
 
   const mip = stats.moneyInPlay;
+  const da = stats.debateActivity;
+  const debateTiles = [
+    { label: "JUDGMENTS PENDING",  value: da.pending.toLocaleString(),  sub: `Clock expired, awaiting verdict · ${da.inProgress} still in progress` },
+    { label: "JUDGED PRIOR DAY",   value: da.prevDay.toLocaleString(),  sub: mip.yesterday.label },
+    { label: "JUDGED PRIOR WEEK",  value: da.prevWeek.toLocaleString(), sub: mip.lastWeek.label },
+    { label: "JUDGED YTD",         value: da.ytd.toLocaleString(),      sub: "Since Jan 1 · includes pre-launch debates between real users" },
+  ];
   const volumeSub = (p: PlayedPeriod) =>
     `${p.label} · ${plural(p.beefsStarted, "debate")} · ${fmt(p.antes)} entry stakes · ${fmt(p.sideBets)} prediction market`;
   const moneyTiles = [
@@ -214,7 +239,15 @@ function OverviewTab({ stats }: { stats: Stats | null }) {
     <div className="space-y-6">
       <div>
         <p className="text-xs font-bold tracking-widest text-gray-500 mb-3">PLATFORM ACTIVITY</p>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">{engagementTiles.map((t) => tile(t))}</div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">{engagementTiles.map((t) => tile(t))}</div>
+      </div>
+
+      <div>
+        <div className="flex items-center justify-between gap-3 mb-3 flex-wrap">
+          <p className="text-xs font-bold tracking-widest text-gray-500">DEBATE ACTIVITY</p>
+          <p className="text-xs text-gray-400">Debates between production accounts · Pacific Time (PT)</p>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">{debateTiles.map((t) => tile(t))}</div>
       </div>
 
       <div>
@@ -938,44 +971,196 @@ function FeesTab() {
   );
 }
 
-function TopicsTab() {
-  const [topics, setTopics]   = useState<Topic[]>([]);
+function downloadCsv(filename: string, header: string[], rows: (string | number | null)[][]) {
+  const cell = (v: string | number | null) => {
+    const s = v === null ? "" : String(v);
+    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const csv = [header, ...rows].map((r) => r.map(cell).join(",")).join("\n");
+  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+const INSIGHT_PERIODS: { id: InsightsData["period"]; label: string }[] = [
+  { id: "day", label: "PRIOR DAY" },
+  { id: "week", label: "PRIOR WEEK" },
+  { id: "ytd", label: "YTD" },
+  { id: "all", label: "ALL TIME" },
+];
+
+function InsightsTab() {
+  const [period, setPeriod] = useState<InsightsData["period"]>("all");
+  const [data, setData] = useState<InsightsData | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetch("/api/admin/topics")
+    setLoading(true);
+    fetch(`/api/admin/insights?period=${period}`)
       .then((r) => r.json())
-      .then((d) => { setTopics(d.topics ?? []); setLoading(false); });
-  }, []);
+      .then((d) => { setData(d); setLoading(false); })
+      .catch(() => setLoading(false));
+  }, [period]);
 
-  if (loading) return <Spinner />;
-  if (topics.length === 0) return <div className="bg-white border border-gray-200 rounded-xl text-center py-12 shadow-sm"><p className="text-gray-400 text-sm">No topics yet.</p></div>;
+  const pct = (n: number | null) => (n === null ? "—" : `${n}%`);
+  const th = "text-left text-[10px] font-bold tracking-widest text-gray-400 px-3 py-2 whitespace-nowrap";
+  const td = "px-3 py-2 text-sm text-gray-700 whitespace-nowrap";
+  const card = "bg-white border border-gray-200 rounded-xl shadow-sm";
+  const sectionHead = (title: string, note: string, onExport?: () => void) => (
+    <div className="flex items-end justify-between gap-3 mb-3 flex-wrap">
+      <div>
+        <p className="text-xs font-bold tracking-widest text-gray-500">{title}</p>
+        <p className="text-xs text-gray-400 mt-0.5">{note}</p>
+      </div>
+      {onExport && (
+        <button onClick={onExport} className="text-xs font-bold tracking-widest text-gray-500 border border-gray-200 rounded-full px-3 py-1 hover:text-orange-500 hover:border-orange-300">
+          EXPORT CSV
+        </button>
+      )}
+    </div>
+  );
 
-  const max = topics[0]?.count || 1;
+  const list = (title: string, note: string, items: InsightDebate[], metric: (d: InsightDebate) => string) => (
+    <div className={`${card} p-5`}>
+      <p className="text-xs font-bold tracking-widest text-gray-500">{title}</p>
+      <p className="text-xs text-gray-400 mt-0.5 mb-3">{note}</p>
+      {items.length === 0 ? (
+        <p className="text-sm text-gray-400">No qualifying debates in this period.</p>
+      ) : (
+        <ol className="space-y-3">
+          {items.map((d, i) => (
+            <li key={d.id} className="flex gap-3">
+              <span className="text-xs font-bold text-gray-300 w-4 pt-0.5">{i + 1}</span>
+              <div className="min-w-0 flex-1">
+                <Link href={`/beef/${d.id}`} target="_blank" className="text-sm text-gray-800 hover:text-orange-500 line-clamp-2">&ldquo;{d.claim}&rdquo;</Link>
+                <p className="text-xs text-gray-400 mt-0.5">{d.categories.join(" · ")} · {metric(d)}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  );
 
   return (
-    <div className="space-y-3">
-      {topics.map((t, i) => (
-        <div key={t.name} className="bg-white border border-gray-200 rounded-xl p-4 shadow-sm">
-          <div className="flex items-center justify-between mb-2">
-            <div className="flex items-center gap-3">
-              <span className="text-xs text-gray-300 w-5 text-right font-bold">{i + 1}</span>
-              <span className="font-bold text-sm text-gray-900">[{t.name}]</span>
-            </div>
-            <div className="flex items-center gap-4 text-xs text-gray-400">
-              <span><span className="text-orange-500 font-bold">{t.count}</span> beefs</span>
-              <span><span className="text-orange-500 font-bold">{fmt(t.volume)}</span> volume</span>
-              <span><span className="text-gray-700 font-bold">{t.completed}</span> judged</span>
-            </div>
-          </div>
-          <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
-            <div
-              className="h-full bg-orange-400 rounded-full transition-all duration-500"
-              style={{ width: `${(t.count / max) * 100}%` }}
-            />
-          </div>
+    <div className="space-y-8">
+      <div className="flex items-center justify-between gap-3 flex-wrap">
+        <p className="text-xs text-gray-400">
+          Aggregate debate data from production accounts. Test accounts excluded; pre-launch debates between real users included.
+        </p>
+        <div className="inline-flex rounded-full border border-gray-200 p-0.5 bg-white">
+          {INSIGHT_PERIODS.map((p) => (
+            <button
+              key={p.id}
+              onClick={() => setPeriod(p.id)}
+              className={`text-xs font-bold tracking-widest px-3 py-1 rounded-full transition-colors ${period === p.id ? "bg-orange-500 text-white" : "text-gray-500 hover:text-gray-800"}`}
+            >
+              {p.label}
+            </button>
+          ))}
         </div>
-      ))}
+      </div>
+
+      {loading || !data ? <Spinner /> : (
+        <>
+          <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
+            {[
+              { label: "DEBATES POSTED", value: data.headline.debates.toLocaleString(), sub: "Created in period" },
+              { label: "TOTAL STAKED", value: fmt(data.headline.staked), sub: "Entry stakes + prediction market" },
+              { label: "UNIQUE PARTICIPANTS", value: data.headline.participants.toLocaleString(), sub: "Debaters and prediction-market users" },
+              { label: "ENTRIES", value: data.headline.entries.toLocaleString(), sub: "Arguments posted + prediction-market positions" },
+              { label: "TOP CATEGORY · VOLUME", value: data.headline.topCategoryByDebates?.name ?? "—", sub: data.headline.topCategoryByDebates ? `${data.headline.topCategoryByDebates.debates} debates` : "No debates" },
+              { label: "TOP CATEGORY · STAKES", value: data.headline.topCategoryByStakes?.name ?? "—", sub: data.headline.topCategoryByStakes ? fmt(data.headline.topCategoryByStakes.staked) : "No stakes" },
+            ].map((t) => (
+              <div key={t.label} className={`${card} p-5`}>
+                <p className="text-[10px] font-bold tracking-widest text-gray-400 mb-2">{t.label}</p>
+                <p className="text-2xl font-bold text-orange-500 truncate">{t.value}</p>
+                <p className="text-xs text-gray-400 mt-1">{t.sub}</p>
+              </div>
+            ))}
+          </div>
+
+          <div>
+            {sectionHead(
+              "CATEGORY BREAKDOWN",
+              "Crowd split: how evenly prediction-market money divides between the two sides (100% = perfect disagreement). Claims upheld: share of judged debates the challenger won.",
+              () => downloadCsv(`beef-categories-${data.period}.csv`,
+                ["category", "debates", "staked", "avg_pot", "entries", "avg_entries", "participants", "crowd_split_pct", "judged", "claims_upheld_pct", "upsets"],
+                data.categories.map((c) => [c.name, c.debates, c.staked, c.avgPot, c.entries, c.avgEntries, c.participants, c.crowdSplit, c.judged, c.claimsUpheld, c.upsets]))
+            )}
+            <div className={`${card} overflow-x-auto`}>
+              <table className="w-full">
+                <thead className="border-b border-gray-100">
+                  <tr>{["CATEGORY", "DEBATES", "STAKED", "AVG POT", "ENTRIES", "AVG ENTRIES", "PARTICIPANTS", "CROWD SPLIT", "JUDGED", "CLAIMS UPHELD", "UPSETS"].map((h) => <th key={h} className={th}>{h}</th>)}</tr>
+                </thead>
+                <tbody>
+                  {data.categories.length === 0 ? (
+                    <tr><td colSpan={11} className="px-3 py-6 text-center text-sm text-gray-400">No debates in this period.</td></tr>
+                  ) : data.categories.map((c) => (
+                    <tr key={c.name} className="border-b border-gray-50 last:border-0">
+                      <td className={`${td} font-bold text-gray-900`}>{c.name}</td>
+                      <td className={td}>{c.debates}</td>
+                      <td className={td}>{fmt(c.staked)}</td>
+                      <td className={td}>{fmt(c.avgPot)}</td>
+                      <td className={td}>{c.entries}</td>
+                      <td className={td}>{c.avgEntries}</td>
+                      <td className={td}>{c.participants}</td>
+                      <td className={td}>{pct(c.crowdSplit)}</td>
+                      <td className={td}>{c.judged}</td>
+                      <td className={td}>{pct(c.claimsUpheld)}</td>
+                      <td className={td}>{c.upsets}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div>
+            {sectionHead(
+              "TRENDING TERMS",
+              "Names and phrases pulled from debate claims, counted once per debate. Two-word phrases shown once they appear in 2+ debates.",
+              () => downloadCsv(`beef-terms-${data.period}.csv`, ["term", "debates", "staked", "entries", "top_category"],
+                data.terms.map((t) => [t.term, t.debates, t.staked, t.entries, t.topCategory]))
+            )}
+            <div className={`${card} overflow-x-auto`}>
+              <table className="w-full">
+                <thead className="border-b border-gray-100">
+                  <tr>{["#", "TERM", "DEBATES", "STAKED", "ENTRIES", "TOP CATEGORY"].map((h) => <th key={h} className={th}>{h}</th>)}</tr>
+                </thead>
+                <tbody>
+                  {data.terms.length === 0 ? (
+                    <tr><td colSpan={6} className="px-3 py-6 text-center text-sm text-gray-400">No terms in this period.</td></tr>
+                  ) : data.terms.map((t, i) => (
+                    <tr key={t.term} className="border-b border-gray-50 last:border-0">
+                      <td className={`${td} text-gray-300`}>{i + 1}</td>
+                      <td className={`${td} font-bold text-gray-900`}>{t.term}</td>
+                      <td className={td}>{t.debates}</td>
+                      <td className={td}>{fmt(t.staked)}</td>
+                      <td className={td}>{t.entries}</td>
+                      <td className={td}>{t.topCategory ?? "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {list("MOST ENTRIES", "Arguments posted + prediction-market positions", data.lists.mostEntries,
+              (d) => `${d.entries} entries (${d.messages} arguments, ${d.sideBets} positions)`)}
+            {list("HIGHEST STAKES", "Entry stakes + prediction market", data.lists.highestStakes,
+              (d) => `${fmt(d.staked)} staked`)}
+            {list("MOST CONTESTED", "Prediction-market money closest to an even split", data.lists.mostContested,
+              (d) => `${pct(d.crowdSplit)} crowd split · ${d.sideBets} positions`)}
+            {list("UPSETS", "Judge ruled against the side the crowd backed", data.lists.upsets,
+              (d) => `${pct(d.crowdShareOnLoser)} of the crowd's money was on the losing side`)}
+          </div>
+        </>
+      )}
     </div>
   );
 }
@@ -1177,7 +1362,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "flagged",      label: "Flagged Content" },
   { id: "withdrawals",  label: "Withdrawals"  },
   { id: "fees",         label: "Fees"         },
-  { id: "topics",       label: "Topics"       },
+  { id: "insights",     label: "Insights"     },
   { id: "interests",    label: "Interests"    },
 ];
 
@@ -1252,7 +1437,7 @@ export default function AdminPage() {
         {tab === "flagged"     && <FlaggedTab />}
         {tab === "withdrawals" && <WithdrawalsTab />}
         {tab === "fees"        && <FeesTab />}
-        {tab === "topics"      && <TopicsTab />}
+        {tab === "insights"    && <InsightsTab />}
         {tab === "interests"   && <InterestsTab />}
       </div>
     </div>

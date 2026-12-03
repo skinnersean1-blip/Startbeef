@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { isAdmin } from "@/lib/admin";
 import { ACCOUNTING_START, FEE_TYPES, realUserWhere, testUserWhere } from "@/lib/accounting";
 import { formatDay, reportingPeriods } from "@/lib/businessTime";
+import { getDebateActivity } from "@/lib/insights";
 
 export const dynamic = "force-dynamic";
 
@@ -134,7 +135,7 @@ export async function GET(_req: NextRequest) {
       sumTx("PAYOUT", "test"),
     ]);
 
-  const moneyInPlay = await getMoneyInPlay();
+  const [moneyInPlay, debateActivity] = await Promise.all([getMoneyInPlay(), getDebateActivity()]);
 
   const userFunds = round2(realBalances._sum.bankBalance);
   const inPlay = round2((realLivePots._sum.totalPot ?? 0) + (realLivePots._sum.sideVolume ?? 0));
@@ -145,6 +146,7 @@ export async function GET(_req: NextRequest) {
   return NextResponse.json({
     accountingStart: ACCOUNTING_START.toISOString(),
     moneyInPlay,
+    debateActivity,
     engagement: {
       totalUsers,
       testUsers,
