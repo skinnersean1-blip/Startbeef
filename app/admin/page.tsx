@@ -20,15 +20,36 @@ type FeeMonth = {
 };
 
 type Stats = {
-  totalUsers: number;
-  totalBeefs: number;
-  openBeefs: number;
-  liveBeefs: number;
-  completedBeefs: number;
-  totalVolume: number;
-  platformRevenue: number;
-  newUsersThisWeek: number;
-  judgedRate: number;
+  accountingStart: string;
+  engagement: {
+    totalUsers: number;
+    testUsers: number;
+    totalBeefs: number;
+    openBeefs: number;
+    liveBeefs: number;
+    completedBeefs: number;
+    newUsersThisWeek: number;
+    judgedRate: number;
+  };
+  real: {
+    userFunds: number;
+    inPlay: number;
+    feesEarned: number;
+    feesUntransferred: number;
+    shouldBeInStripe: number;
+    deposits: number;
+    withdrawals: number;
+    potVolume: number;
+    beefsStarted: number;
+  };
+  test: {
+    testAccountBalances: number;
+    deposits: number;
+    withdrawals: number;
+    payouts: number;
+    fees: number;
+    potVolume: number;
+  };
 };
 
 type User = {
@@ -100,6 +121,7 @@ const STATUS_COLOR: Record<string, string> = {
 // ── Tab components ────────────────────────────────────────────────────────────
 
 function OverviewTab({ stats }: { stats: Stats | null }) {
+  const [books, setBooks] = useState<"real" | "test">("real");
   const [backfillLoading, setBackfillLoading] = useState(false);
   const [backfillResult, setBackfillResult] = useState<string | null>(null);
 
@@ -132,23 +154,72 @@ function OverviewTab({ stats }: { stats: Stats | null }) {
   }
 
   if (!stats) return <Spinner />;
-  const tiles = [
-    { label: "TOTAL USERS",       value: stats.totalUsers.toLocaleString(),        sub: `+${stats.newUsersThisWeek} this week` },
-    { label: "TOTAL BEEFS",       value: stats.totalBeefs.toLocaleString(),        sub: `${stats.liveBeefs} live · ${stats.openBeefs} open` },
-    { label: "TOTAL POT VOLUME",  value: fmt(stats.totalVolume),                   sub: `${stats.completedBeefs} completed` },
-    { label: "PLATFORM REVENUE",  value: fmt(stats.platformRevenue),               sub: "Membership fees collected" },
-    { label: "JUDGED IN 24H",     value: `${stats.judgedRate}%`,                   sub: "Completion rate" },
+  const e = stats.engagement;
+  const since = new Date(stats.accountingStart).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+
+  const engagementTiles = [
+    { label: "TOTAL USERS",   value: e.totalUsers.toLocaleString(), sub: `${e.totalUsers - e.testUsers} real · ${e.testUsers} test · +${e.newUsersThisWeek} this week` },
+    { label: "TOTAL BEEFS",   value: e.totalBeefs.toLocaleString(), sub: `${e.liveBeefs} live · ${e.openBeefs} open · ${e.completedBeefs} completed` },
+    { label: "JUDGED IN 24H", value: `${e.judgedRate}%`,            sub: "Completion rate" },
   ];
+
+  const realTiles = [
+    { label: "SHOULD BE IN STRIPE", value: fmt(stats.real.shouldBeInStripe), sub: "User funds + money in play + fees not yet transferred. Compare to your Stripe balance." },
+    { label: "USER FUNDS",          value: fmt(stats.real.userFunds),        sub: "Owed to real users (bank balances)" },
+    { label: "IN PLAY",             value: fmt(stats.real.inPlay),           sub: "Antes and side bets in live beefs" },
+    { label: "MEMBERSHIP FEES",     value: fmt(stats.real.feesEarned),       sub: `${fmt(stats.real.feesUntransferred)} not yet transferred to Operations` },
+    { label: "POT VOLUME",          value: fmt(stats.real.potVolume),        sub: `${stats.real.beefsStarted} beefs went live since ${since}` },
+    { label: "DEPOSITS / WITHDRAWALS", value: `${fmt(stats.real.deposits)} / ${fmt(stats.real.withdrawals)}`, sub: `Since ${since}` },
+  ];
+
+  const testTiles = [
+    { label: "POT VOLUME",            value: fmt(stats.test.potVolume),           sub: "Test-mode beefs (antes were never collected)" },
+    { label: "PAYOUTS",               value: fmt(stats.test.payouts),             sub: "Credited to winners from uncollected pots" },
+    { label: "DEPOSITS / WITHDRAWALS", value: `${fmt(stats.test.deposits)} / ${fmt(stats.test.withdrawals)}`, sub: "Mostly Stripe test cards; the real $25 is carried into the real books" },
+    { label: "FEES",                  value: fmt(stats.test.fees),                sub: "From test-money side bets. Not owed to Operations." },
+    { label: "TEST ACCOUNT BALANCES", value: fmt(stats.test.testAccountBalances), sub: "Play money held by @test accounts" },
+  ];
+
+  const tile = (t: { label: string; value: string; sub: string }, muted = false) => (
+    <div key={t.label} className={`border rounded-xl p-6 shadow-sm ${muted ? "bg-gray-50 border-gray-200" : "bg-white border-gray-200"}`}>
+      <p className="text-xs font-bold tracking-widest text-gray-400 mb-2">{t.label}</p>
+      <p className={`text-3xl font-bold ${muted ? "text-gray-500" : "text-orange-500"}`}>{t.value}</p>
+      <p className="text-xs text-gray-400 mt-1">{t.sub}</p>
+    </div>
+  );
+
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        {tiles.map((t) => (
-          <div key={t.label} className="bg-white border border-gray-200 rounded-xl p-6 shadow-sm">
-            <p className="text-xs font-bold tracking-widest text-gray-400 mb-2">{t.label}</p>
-            <p className="text-3xl font-bold text-orange-500">{t.value}</p>
-            <p className="text-xs text-gray-400 mt-1">{t.sub}</p>
+      <div>
+        <p className="text-xs font-bold tracking-widest text-gray-500 mb-3">ENGAGEMENT</p>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">{engagementTiles.map((t) => tile(t))}</div>
+      </div>
+
+      <div>
+        <div className="flex items-center justify-between gap-3 mb-3 flex-wrap">
+          <p className="text-xs font-bold tracking-widest text-gray-500">FINANCIALS</p>
+          <div className="inline-flex rounded-full border border-gray-200 p-0.5 bg-white">
+            {(["real", "test"] as const).map((b) => (
+              <button
+                key={b}
+                onClick={() => setBooks(b)}
+                className={`text-xs font-bold tracking-widest px-3 py-1 rounded-full transition-colors ${
+                  books === b ? (b === "real" ? "bg-orange-500 text-white" : "bg-gray-600 text-white") : "text-gray-500 hover:text-gray-800"
+                }`}
+              >
+                {b === "real" ? "REAL" : "TEST"}
+              </button>
+            ))}
           </div>
-        ))}
+        </div>
+        <p className="text-xs text-gray-400 mb-3">
+          {books === "real"
+            ? `Real money since ${since}. @test accounts are excluded.`
+            : `Test-mode activity before ${since}. Kept for reference only; none of this is real money.`}
+        </p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {books === "real" ? realTiles.map((t) => tile(t)) : testTiles.map((t) => tile(t, true))}
+        </div>
       </div>
 
       {/* Admin Actions */}

@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { stripe, ANTE_MIN } from "@/lib/stripe";
+import { isTestAccount } from "@/lib/accounting";
 
 export const dynamic = "force-dynamic";
 
@@ -31,6 +32,10 @@ export async function POST(req: NextRequest) {
 
   if (!user) {
     return NextResponse.json({ error: "User not found" }, { status: 404 });
+  }
+
+  if (isTestAccount(user.email)) {
+    return NextResponse.json({ error: "Test accounts can't withdraw." }, { status: 403 });
   }
 
   if (!user.stripeConnectAccountId || !user.stripeConnectOnboarded) {

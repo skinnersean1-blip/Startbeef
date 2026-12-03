@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { isTestAccount } from "@/lib/accounting";
 import { z } from "zod";
 
 export const dynamic = "force-dynamic";
@@ -86,8 +87,12 @@ export async function POST(
     // SECURITY: Check user has sufficient balance
     const user = await prisma.user.findUnique({
       where: { id: session.user.id },
-      select: { bankBalance: true },
+      select: { bankBalance: true, email: true },
     });
+
+    if (isTestAccount(user?.email)) {
+      return NextResponse.json({ error: "Test accounts can't place bets." }, { status: 403 });
+    }
 
     if (!user || user.bankBalance < stake) {
       return NextResponse.json(

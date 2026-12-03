@@ -4,6 +4,7 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { sendBeefAcceptedEmail, sendBeefAcceptanceConfirmationEmail } from "@/lib/email";
 import { notifyBeefAccepted } from "@/lib/push";
+import { isTestAccount } from "@/lib/accounting";
 
 export const dynamic = "force-dynamic";
 
@@ -61,6 +62,10 @@ export async function POST(
 
   if (!responder) {
     return NextResponse.json({ error: "Responder not found" }, { status: 404 });
+  }
+  // Test accounts hold play money; letting them into a money beef would turn it into real winnings.
+  if (isTestAccount(beef.challenger.email) || isTestAccount(responder.email)) {
+    return NextResponse.json({ error: "This challenge is closed to new responders." }, { status: 409 });
   }
   if (responder.bankBalance < totalDeduction) {
     return NextResponse.json(

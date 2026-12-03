@@ -3,11 +3,10 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { isAdmin } from "@/lib/admin";
+import { ACCOUNTING_START, FEE_TYPES } from "@/lib/accounting";
 
 export const dynamic = "force-dynamic";
 
-// COMMISSION is the pre-membership-fee name for the same revenue (old 1% sidecard fee).
-const FEE_TYPES = ["MEMBERSHIP_FEE", "COMMISSION"];
 // Sweeps are platform ledger entries, not tied to a user's bank history.
 const SWEEP_TYPE = "FEE_SWEEP";
 const PLATFORM_USER_ID = "PLATFORM";
@@ -18,7 +17,7 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 async function getMonths() {
   const [fees, sweeps] = await Promise.all([
     prisma.transaction.findMany({
-      where: { type: { in: FEE_TYPES }, status: "COMPLETED" },
+      where: { type: { in: FEE_TYPES }, status: "COMPLETED", createdAt: { gte: ACCOUNTING_START } },
       select: { amount: true, createdAt: true },
     }),
     prisma.transaction.findMany({
