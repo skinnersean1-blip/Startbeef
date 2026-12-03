@@ -107,6 +107,7 @@ model Beef {
   ante          Float
   totalPot      Float
 
+  durationHours Int       @default(24) // 1-24, set by challenger; may be raised by an accepted counter-offer
   startedAt     DateTime?
   endsAt        DateTime?
 
@@ -139,8 +140,9 @@ model BeefOffer {
   beef      Beef     @relation(fields: [beefId], references: [id], onDelete: Cascade)
   fromId    String
   from      User     @relation(fields: [fromId], references: [id])
-  type      String   // RAISE | CLOSE
+  type      String   // RAISE | CLOSE | TIME (amount = hours, from a would-be responder)
   amount    Float    @default(0)
+  isAnon    Boolean  @default(false) // TIME offers: responder enters as a ghost if accepted
   status    String   @default("PENDING") // PENDING | ACCEPTED | REJECTED | EXPIRED
   expiresAt DateTime
   createdAt DateTime @default(now())

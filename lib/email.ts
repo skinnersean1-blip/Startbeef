@@ -128,6 +128,35 @@ export async function sendBeefAcceptanceConfirmationEmail(
   });
 }
 
+const escapeHtml = (s: string) =>
+  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+export async function sendTimeCounterEmail(
+  challengerUserId: string,
+  challengerEmail: string,
+  beefId: string,
+  claim: string,
+  responderName: string,
+  originalHours: number,
+  counterHours: number
+) {
+  if (!(await shouldNotify(challengerUserId, "challengeAccepted"))) return;
+
+  const url = `${BASE_URL}/beef/${beefId}`;
+  await getResend().emails.send({
+    from: FROM,
+    to: challengerEmail,
+    subject: `${responderName} will take your beef with ${counterHours} hours on the clock`,
+    html: emailShell(
+      "COUNTER OFFER",
+      `<p><strong>${escapeHtml(responderName)}</strong> wants to take your beef, but with <strong>${counterHours} hours</strong> on the clock instead of ${originalHours}.</p>
+       <p style="border-left:3px solid #D4A574;padding-left:12px;color:#A89885;">"${escapeHtml(truncate(claim, 160))}"</p>
+       <p>Accept and the clock starts right away. Decline and your challenge stays open.</p>
+       ${bigButton(url, "REVIEW THE COUNTER")}`
+    ),
+  });
+}
+
 export async function sendBeefJudgedEmail(
   userId: string,
   userEmail: string,

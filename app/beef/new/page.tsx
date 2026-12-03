@@ -6,6 +6,8 @@ import { useSession } from "next-auth/react";
 import Link from "next/link";
 import { BackButton } from "@/components/BackButton";
 import { InviteGateCard } from "@/components/InviteGate";
+import { DEFAULT_BEEF_HOURS, MAX_BEEF_HOURS, MIN_BEEF_HOURS, formatHours } from "@/lib/beefDuration";
+import { membershipFeeFor } from "@/lib/fees";
 
 type Step = 1 | 2 | 3;
 
@@ -26,6 +28,7 @@ function StartBeefForm() {
   const [step, setStep] = useState<Step>(1);
   const [claim, setClaim] = useState(claimParam || (targetHandle ? `@${targetHandle} ` : ""));
   const [ante, setAnte] = useState<number>(ANTE_MIN);
+  const [durationHours, setDurationHours] = useState<number>(DEFAULT_BEEF_HOURS);
   const [goAnon, setGoAnon] = useState(false);
   const [bankBalance, setBankBalance] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
@@ -56,9 +59,13 @@ function StartBeefForm() {
     );
   }
 
+  const fee = membershipFeeFor(ante);
+  const needed = ante + fee;
+  const underfunded = bankBalance !== null && bankBalance < needed;
+
   const canAdvance = () => {
     if (step === 1) return claim.trim().length >= 10;
-    if (step === 2) return ante >= ANTE_MIN; // Removed balance check for testing
+    if (step === 2) return ante >= ANTE_MIN && !underfunded;
     return true;
   };
 
@@ -73,6 +80,7 @@ function StartBeefForm() {
         body: JSON.stringify({
           claim,
           ante,
+          durationHours,
           challengerIsAnon: goAnon,
           ...(targetId ? { targetResponderId: targetId } : {}),
           ...(commentId ? { sourceCommentId: commentId } : {}),
@@ -94,7 +102,7 @@ function StartBeefForm() {
     }
   };
 
-  const stepLabels = ["CLAIM", "ANTE", "CONFIRM"];
+  const stepLabels = ["CLAIM", "ANTE & CLOCK", "CONFIRM"];
 
   return (
     <div className="min-h-screen">
@@ -195,7 +203,7 @@ function StartBeefForm() {
               <p className="section-label mb-4">STEP 02 — SET YOUR ANTE</p>
               <h2 className="text-4xl font-bold mb-4">HOW MUCH IS YOUR CONVICTION WORTH?</h2>
               <p className="text-muted mb-8">
-                Your opponent must match this to accept. Winner takes the full pot minus a 1.5% platform fee.
+                Your opponent must match this to accept. Winner takes the full pot. Each player pays a 1.5% membership fee when the beef goes live.
               </p>
 
               <div className="card-beef mb-6">
@@ -237,6 +245,53 @@ function StartBeefForm() {
                 </div>
               </div>
 
+              <div className="card-beef mb-6">
+                <p className="section-label mb-4 text-center">THE CLOCK</p>
+                <div className="flex items-center justify-center gap-6">
+                  <button
+                    type="button"
+                    aria-label="Less time"
+                    onClick={() => setDurationHours((h) => Math.max(MIN_BEEF_HOURS, h - 1))}
+                    disabled={durationHours <= MIN_BEEF_HOURS}
+                    className="w-11 h-11 rounded-full border border-beef-border text-2xl leading-none hover:border-beef-gold disabled:opacity-30 transition-colors"
+                  >
+                    −
+                  </button>
+                  <div className="text-center min-w-[7rem]">
+                    <p className="text-6xl font-bold text-beef-gold">{durationHours}</p>
+                    <p className="text-beef-text-muted text-sm mt-1 tracking-widest">{durationHours === 1 ? "HOUR" : "HOURS"}</p>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="More time"
+                    onClick={() => setDurationHours((h) => Math.min(MAX_BEEF_HOURS, h + 1))}
+                    disabled={durationHours >= MAX_BEEF_HOURS}
+                    className="w-11 h-11 rounded-full border border-beef-border text-2xl leading-none hover:border-beef-gold disabled:opacity-30 transition-colors"
+                  >
+                    +
+                  </button>
+                </div>
+                <div className="flex gap-2 justify-center mt-6 flex-wrap">
+                  {[1, 2, 6, 12, 24].map((h) => (
+                    <button
+                      key={h}
+                      type="button"
+                      onClick={() => setDurationHours(h)}
+                      className={`px-4 py-1.5 rounded-full text-sm font-bold border transition-all duration-150 ${
+                        durationHours === h
+                          ? "border-beef-gold text-beef-gold bg-beef-gold/10"
+                          : "border-beef-border text-beef-text-muted hover:border-beef-gold/50"
+                      }`}
+                    >
+                      {h}H
+                    </button>
+                  ))}
+                </div>
+                <p className="text-xs text-beef-text-muted text-center mt-4">
+                  1 to 24 hours. Your opponent can counter with more time, and you decide whether to take it.
+                </p>
+              </div>
+
               <div className="grid grid-cols-2 gap-3 sm:gap-4 mb-4">
                 <div className="card-beef text-center">
                   <p className="section-label mb-1">TOTAL POT</p>
@@ -244,14 +299,20 @@ function StartBeefForm() {
                 </div>
                 <div className="card-beef text-center">
                   <p className="section-label mb-1">WINNER TAKES</p>
-                  <p className="text-3xl font-bold">${(ante * 2 * 0.985).toFixed(2)}</p>
+                  <p className="text-3xl font-bold">${ante * 2}</p>
                 </div>
               </div>
 
-              {/* Balance check removed for testing */}
-              <p className="text-xs text-beef-text-muted text-center">
-                TEST MODE: Balance checks disabled
-              </p>
+              {underfunded ? (
+                <p className="text-sm text-red-400 text-center">
+                  You need ${needed.toFixed(2)} in your Bank (${ante} ante + ${fee.toFixed(2)} fee).{" "}
+                  <Link href="/bank" className="text-beef-gold underline">Add funds</Link>
+                </p>
+              ) : (
+                <p className="text-xs text-beef-text-muted text-center">
+                  Nothing is charged until someone accepts. Then ${needed.toFixed(2)} comes out of your Bank.
+                </p>
+              )}
             </div>
           )}
 
@@ -276,24 +337,29 @@ function StartBeefForm() {
                 </div>
               )}
 
-              <div className="grid grid-cols-2 gap-3 sm:gap-4 mb-6">
+              <div className="grid grid-cols-3 gap-3 sm:gap-4 mb-6">
                 <div className="card-beef text-center">
                   <p className="section-label mb-2">YOUR ANTE</p>
-                  <p className="text-4xl font-bold text-beef-gold">${ante}</p>
+                  <p className="text-3xl sm:text-4xl font-bold text-beef-gold">${ante}</p>
                 </div>
                 <div className="card-beef text-center">
-                  <p className="section-label mb-2">POT IF MATCHED</p>
-                  <p className="text-4xl font-bold">${ante * 2}</p>
+                  <p className="section-label mb-2">POT</p>
+                  <p className="text-3xl sm:text-4xl font-bold">${ante * 2}</p>
+                </div>
+                <div className="card-beef text-center">
+                  <p className="section-label mb-2">CLOCK</p>
+                  <p className="text-3xl sm:text-4xl font-bold">{durationHours}H</p>
                 </div>
               </div>
 
               <div className="card-beef bg-beef-bg-light border-beef-gold/30 mb-6">
                 <p className="section-label mb-2">WHAT HAPPENS NEXT</p>
                 <p className="text-muted text-sm">
-                  Your beef goes live as an open challenge. When someone matches your ${ante},
-                  the 24-hour clock starts — free-flowing thread, no rounds,
-                  last convincing word wins. AI judges the full thread when time expires.
-                  Winner takes <strong className="text-beef-gold">${(ante * 2 * 0.985).toFixed(2)}</strong> after the 1.5% platform fee.
+                  Your beef goes up as an open challenge. Someone can match your ${ante} as is, which starts
+                  the {formatHours(durationHours)} clock, or counter with more time for you to accept or decline.
+                  Free-flowing thread, no rounds. AI judges the full thread when time expires.
+                  Winner takes the full <strong className="text-beef-gold">${ante * 2}</strong>. When it goes live,
+                  you each pay the ${ante} ante plus a ${fee.toFixed(2)} membership fee.
                 </p>
               </div>
 

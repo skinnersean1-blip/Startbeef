@@ -5,6 +5,8 @@ import { prisma } from "@/lib/prisma";
 import { categorizeClaim } from "@/lib/categorize";
 import { ANTE_MIN, ANTE_MAX } from "@/lib/stripe";
 import { sendAdminNewBeefEmail } from "@/lib/email";
+import { DEFAULT_BEEF_HOURS, MAX_BEEF_HOURS, MIN_BEEF_HOURS } from "@/lib/beefDuration";
+import { membershipFeeFor } from "@/lib/fees";
 import { z } from "zod";
 
 export const dynamic = "force-dynamic";
@@ -13,6 +15,7 @@ const createBeefSchema = z.object({
   claim:            z.string().min(10, "Claim must be at least 10 characters").max(500, "Claim must be under 500 characters"),
   ante:             z.number().min(ANTE_MIN, `Minimum ante is $${ANTE_MIN}`).max(ANTE_MAX, `Maximum ante is $${ANTE_MAX}`),
   challengerIsAnon: z.boolean().default(false),
+  durationHours:    z.number().int().min(MIN_BEEF_HOURS, "Beefs must run at least 1 hour").max(MAX_BEEF_HOURS, "Beefs can't run longer than 24 hours").default(DEFAULT_BEEF_HOURS),
 });
 
 export async function GET(req: NextRequest) {
@@ -56,31 +59,24 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = await req.json();
-    const { claim, ante, challengerIsAnon } = createBeefSchema.parse(body);
+    const { claim, ante, challengerIsAnon, durationHours } = createBeefSchema.parse(body);
 
-    // TEST MODE: Verification and balance checks disabled for testing
     const user = await prisma.user.findUnique({
       where: { id: session.user.id },
-      select: { bankBalance: true, anonHandle: true, isVerified: true },
+      select: { bankBalance: true, anonHandle: true },
     });
-    // Verification check disabled for testing
-    // if (!user?.isVerified) {
-    //   return NextResponse.json(
-    //     { error: "Please verify your email before posting a beef. Check your inbox." },
-    //     { status: 403 }
-    //   );
-    // }
-    // Balance check disabled for testing
-    // if (!user || user.bankBalance < ante) {
-    //   return NextResponse.json(
-    //     { error: `Insufficient bank balance. You need $${ante} to post this beef.` },
-    //     { status: 400 }
-    //   );
-    // }
+
+    // Nothing is charged until someone accepts, but an unfunded challenge could never go live.
+    const needed = ante + membershipFeeFor(ante);
+    if (!user || user.bankBalance < needed) {
+      return NextResponse.json(
+        { error: `You need $${needed.toFixed(2)} in your Bank to post this beef ($${ante} ante + 1.5% membership fee, charged when it goes live).` },
+        { status: 400 }
+      );
+    }
 
     const categories = await categorizeClaim(claim);
 
-    // TEST MODE: Create beef without deducting balance
     const beef = await prisma.beef.create({
       data: {
         claim,
@@ -90,24 +86,7 @@ export async function POST(req: NextRequest) {
         status: "OPEN",
         challengerId: session.user.id,
         challengerIsAnon,
-      },
-    });
-    // Balance deduction disabled for testing
-    // const [beef] = await prisma.$transaction([
-    //   prisma.beef.create({...}),
-    //   prisma.user.update({
-    //     where: { id: session.user.id },
-    //     data: { bankBalance: { decrement: ante } },
-    //   }),
-    // ]);
-
-    await prisma.transaction.create({
-      data: {
-        userId: session.user.id,
-        type: "ANTE",
-        amount: ante,
-        status: "COMPLETED",
-        relatedBeefId: beef.id,
+        durationHours,
       },
     });
 
@@ -135,10 +114,6 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: error.issues[0].message }, { status: 400 });
     }
     console.error("Create beef error:", error);
-    // TEST MODE: Return actual error message for debugging
-    return NextResponse.json({
-      error: error instanceof Error ? error.message : "Something went wrong",
-      details: error instanceof Error ? error.stack : undefined
-    }, { status: 500 });
+    return NextResponse.json({ error: "Something went wrong" }, { status: 500 });
   }
 }

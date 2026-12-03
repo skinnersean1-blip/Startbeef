@@ -5,6 +5,9 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { AuthHeader } from "@/components/AuthHeader";
 import { AcceptBeefButton } from "@/components/AcceptBeefButton";
+import { CounterOffersPanel } from "@/components/CounterOffersPanel";
+import { InviteGateButton } from "@/components/InviteGate";
+import { formatHours } from "@/lib/beefDuration";
 import { BeefThread } from "@/components/BeefThread";
 import { BackButton } from "@/components/BackButton";
 import { PredictionMarket } from "@/components/PredictionMarket";
@@ -59,6 +62,15 @@ export default async function BeefPage({ params }: { params: Promise<{ id: strin
   const isResponder  = session?.user?.id === beef.responderId;
   const isParticipant = isChallenger || isResponder;
   const canAccept = !isChallenger && !beef.responderId && beef.status === "OPEN" && !!session?.user;
+
+  const pendingCounters = beef.status === "OPEN"
+    ? await prisma.beefOffer.findMany({
+        where: { beefId: beef.id, type: "TIME", status: "PENDING", expiresAt: { gt: new Date() } },
+        orderBy: { amount: "asc" },
+        include: { from: { select: { handle: true, username: true, anonHandle: true, isAnonymous: true } } },
+      })
+    : [];
+  const myCounter = pendingCounters.find((o) => o.fromId === session?.user?.id) ?? null;
 
   // Check if this is a test beef (prevent real money betting on test users)
   const isTestBeef =
@@ -172,14 +184,18 @@ export default async function BeefPage({ params }: { params: Promise<{ id: strin
           </div>
 
           {/* Stakes */}
-          <div className="grid grid-cols-2 sm:grid-cols-2 gap-4 mb-8">
+          <div className="grid grid-cols-3 gap-3 sm:gap-4 mb-8">
             <div className="card-beef text-center">
               <p className="section-label mb-2">ANTE</p>
-              <p className="text-3xl font-bold">${beef.ante}</p>
+              <p className="text-2xl sm:text-3xl font-bold">${beef.ante}</p>
             </div>
             <div className="card-beef text-center">
               <p className="section-label mb-2">TOTAL POT</p>
-              <p className="text-3xl font-bold text-beef-gold">${beef.totalPot}</p>
+              <p className="text-2xl sm:text-3xl font-bold text-beef-gold">${beef.totalPot}</p>
+            </div>
+            <div className="card-beef text-center">
+              <p className="section-label mb-2">CLOCK</p>
+              <p className="text-2xl sm:text-3xl font-bold">{beef.durationHours}H</p>
             </div>
           </div>
 
@@ -188,10 +204,15 @@ export default async function BeefPage({ params }: { params: Promise<{ id: strin
             <div className="card-beef border-beef-gold bg-beef-bg-light mb-8">
               <p className="section-label mb-3">ACCEPT THE CHALLENGE</p>
               <p className="text-muted text-sm mb-6">
-                Match the ${beef.ante} ante. Clock starts immediately. 24 hours. Free-flowing thread.
-                AI judges the full debate when time expires.
+                Match the ${beef.ante} ante and the {formatHours(beef.durationHours)} clock starts immediately, or counter
+                with more time. Free-flowing thread. AI judges the full debate when time expires.
               </p>
-              <AcceptBeefButton beefId={beef.id} ante={beef.ante} />
+              <AcceptBeefButton
+                beefId={beef.id}
+                ante={beef.ante}
+                durationHours={beef.durationHours}
+                myCounterHours={myCounter ? myCounter.amount : null}
+              />
             </div>
           )}
 
@@ -199,11 +220,10 @@ export default async function BeefPage({ params }: { params: Promise<{ id: strin
           {!session?.user && beef.status === "OPEN" && (
             <div className="card-beef border-dashed border-beef-gold/50 mb-8 text-center">
               <p className="section-label mb-3">WANT TO TAKE THIS?</p>
-              <p className="text-muted text-sm mb-6">Sign in to match the ${beef.ante} ante and get in on this.</p>
-              <div className="flex gap-3 justify-center">
-                <Link href="/auth/signin" className="btn-secondary text-sm px-6 py-3">SIGN IN</Link>
-                <Link href="/auth/signup" className="btn-primary text-sm px-6 py-3">GET IN</Link>
-              </div>
+              <p className="text-muted text-sm mb-6">
+                Members can match the ${beef.ante} ante and go {formatHours(beef.durationHours)}, or counter for more time.
+              </p>
+              <InviteGateButton className="btn-primary text-sm px-6 py-3">GET IN</InviteGateButton>
             </div>
           )}
 
@@ -211,10 +231,22 @@ export default async function BeefPage({ params }: { params: Promise<{ id: strin
           {isChallenger && beef.status === "OPEN" && (
             <div className="card-beef bg-beef-bg-light border-beef-gold/30 mb-8 text-center">
               <p className="section-label mb-2">YOUR BEEF IS LIVE</p>
-              <p className="text-muted text-sm mb-4">Waiting for someone to match your ${beef.ante}. Share the link to speed it up.</p>
+              <p className="text-muted text-sm mb-4">
+                Waiting for someone to match your ${beef.ante} with a {formatHours(beef.durationHours)} clock. Share the link to speed it up.
+              </p>
               <Link href={`/beef/${beef.id}/edit`} className="btn-secondary text-xs px-5 py-2">
                 EDIT CLAIM
               </Link>
+              <CounterOffersPanel
+                beefId={beef.id}
+                durationHours={beef.durationHours}
+                counters={pendingCounters.map((o) => ({
+                  id: o.id,
+                  hours: o.amount,
+                  fromName: (o.isAnon || o.from.isAnonymous) ? (o.from.anonHandle ?? "A ghost") : `@${o.from.handle || o.from.username}`,
+                  expiresAt: o.expiresAt.toISOString(),
+                }))}
+              />
             </div>
           )}
 
@@ -253,7 +285,7 @@ export default async function BeefPage({ params }: { params: Promise<{ id: strin
                     createdAt: m.createdAt.toISOString(),
                     user: { id: m.user.id, handle: m.user.handle, username: m.user.username, anonHandle: m.user.anonHandle, isAnonymous: m.user.isAnonymous },
                   }))}
-                  initialOffers={beef.offers.map((o) => ({
+                  initialOffers={beef.offers.filter((o) => o.type !== "TIME").map((o) => ({
                     id: o.id,
                     fromId: o.fromId,
                     type: o.type,
