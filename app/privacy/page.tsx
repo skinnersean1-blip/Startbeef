@@ -31,7 +31,7 @@ export default function PrivacyPage() {
 
           <div className="card-beef">
             <h1 className="text-4xl font-bold mb-4">Privacy Policy</h1>
-            <p className="text-beef-text-muted mb-8">Last Updated: November 25, 2026</p>
+            <p className="text-beef-text-muted mb-8">Last Updated: December 3, 2026</p>
 
             <div className="prose prose-invert max-w-none space-y-8">
 
@@ -73,6 +73,7 @@ export default function PrivacyPage() {
                   <li>Process Payments via Stripe</li>
                   <li>Prevent Fraud (detect multi-accounting, payment fraud)</li>
                   <li>Improve Services (analytics, bug fixes)</li>
+                  <li>Produce Aggregated Insights (see Section 4)</li>
                   <li>Communicate (account notifications, service updates)</li>
                   <li>Comply with Law</li>
                 </ul>
@@ -87,6 +88,14 @@ export default function PrivacyPage() {
                     <li>AI Services: Debate judging (anonymized content)</li>
                     <li>Vercel: Hosting</li>
                   </ul>
+                  <p className="leading-relaxed">
+                    <strong className="text-beef-text">Aggregated insights.</strong> We analyze activity on Beef (for
+                    example, which topics are debated, how much is staked, and how opinions split) to produce aggregated
+                    or de-identified insights. We may share or sell these insights to third parties such as researchers,
+                    media organizations, brands, and political or advocacy organizations. These insights do not identify
+                    you, and we do not sell your name, email address, contact details, or other information that
+                    identifies you, including the identity behind anonymous (&ldquo;ghost&rdquo;) accounts.
+                  </p>
                   <div className="bg-beef-gold/10 border border-beef-gold/30 px-6 py-4 rounded-lg mt-4">
                     <p className="text-beef-gold font-bold">We do NOT sell your personal data to third parties</p>
                   </div>
