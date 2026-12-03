@@ -19,8 +19,16 @@ type FeeMonth = {
   isCurrentMonth: boolean;
 };
 
+type PlayedPeriod = { total: number; antes: number; sideBets: number; beefsStarted: number; label: string };
+
 type Stats = {
   accountingStart: string;
+  moneyInPlay: {
+    current: { total: number; livePots: number; liveSideBets: number; liveBeefs: number; openAntes: number; openBeefs: number };
+    yesterday: PlayedPeriod;
+    lastWeek: PlayedPeriod;
+    ytd: PlayedPeriod;
+  };
   engagement: {
     totalUsers: number;
     testUsers: number;
@@ -163,12 +171,24 @@ function OverviewTab({ stats }: { stats: Stats | null }) {
     { label: "JUDGED IN 24H", value: `${e.judgedRate}%`,            sub: "Completion rate" },
   ];
 
+  const mip = stats.moneyInPlay;
+  const playedSub = (p: PlayedPeriod) =>
+    `${p.label} · ${p.beefsStarted} beef${p.beefsStarted === 1 ? "" : "s"} · ${fmt(p.antes)} antes · ${fmt(p.sideBets)} side bets`;
+  const moneyTiles = [
+    {
+      label: "CURRENT AMOUNT LIVE",
+      value: fmt(mip.current.total),
+      sub: `${fmt(mip.current.livePots + mip.current.liveSideBets)} in ${mip.current.liveBeefs} live beef${mip.current.liveBeefs === 1 ? "" : "s"} (incl. ${fmt(mip.current.liveSideBets)} side bets) · ${fmt(mip.current.openAntes)} offered in ${mip.current.openBeefs} open challenge${mip.current.openBeefs === 1 ? "" : "s"}`,
+    },
+    { label: "YESTERDAY", value: fmt(mip.yesterday.total), sub: playedSub(mip.yesterday) },
+    { label: "LAST WEEK", value: fmt(mip.lastWeek.total), sub: playedSub(mip.lastWeek) },
+    { label: "YEAR TO DATE", value: fmt(mip.ytd.total), sub: playedSub(mip.ytd) },
+  ];
+
   const realTiles = [
-    { label: "SHOULD BE IN STRIPE", value: fmt(stats.real.shouldBeInStripe), sub: "User funds + money in play + fees not yet transferred. Compare to your Stripe balance." },
+    { label: "SHOULD BE IN STRIPE", value: fmt(stats.real.shouldBeInStripe), sub: "User funds + money in live beefs + fees not yet transferred. Compare to your Stripe balance." },
     { label: "USER FUNDS",          value: fmt(stats.real.userFunds),        sub: "Owed to real users (bank balances)" },
-    { label: "IN PLAY",             value: fmt(stats.real.inPlay),           sub: "Antes and side bets in live beefs" },
     { label: "MEMBERSHIP FEES",     value: fmt(stats.real.feesEarned),       sub: `${fmt(stats.real.feesUntransferred)} not yet transferred to Operations` },
-    { label: "POT VOLUME",          value: fmt(stats.real.potVolume),        sub: `${stats.real.beefsStarted} beefs went live since ${since}` },
     { label: "DEPOSITS / WITHDRAWALS", value: `${fmt(stats.real.deposits)} / ${fmt(stats.real.withdrawals)}`, sub: `Since ${since}` },
   ];
 
@@ -193,6 +213,14 @@ function OverviewTab({ stats }: { stats: Stats | null }) {
       <div>
         <p className="text-xs font-bold tracking-widest text-gray-500 mb-3">ENGAGEMENT</p>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">{engagementTiles.map((t) => tile(t))}</div>
+      </div>
+
+      <div>
+        <div className="flex items-center justify-between gap-3 mb-3 flex-wrap">
+          <p className="text-xs font-bold tracking-widest text-gray-500">MONEY IN PLAY</p>
+          <p className="text-xs text-gray-400">Real accounts · Pacific time · refreshes every 30s</p>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">{moneyTiles.map((t) => tile(t))}</div>
       </div>
 
       <div>
@@ -1160,14 +1188,17 @@ export default function AdminPage() {
 
   useEffect(() => {
     if (status === "unauthenticated") { router.push("/auth/signin"); return; }
-    if (status === "authenticated") {
+    if (status !== "authenticated") return;
+    const load = () =>
       fetch("/api/admin/stats").then(async (r) => {
         if (r.status === 403) { router.push("/"); return; }
+        if (!r.ok) return;
         setAuthed(true);
-        const data = await r.json();
-        setStats(data);
-      });
-    }
+        setStats(await r.json());
+      }).catch(() => {});
+    load();
+    const timer = setInterval(load, 30_000);
+    return () => clearInterval(timer);
   }, [status]);
 
   if (!authed) {

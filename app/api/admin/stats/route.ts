@@ -4,6 +4,7 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { isAdmin } from "@/lib/admin";
 import { ACCOUNTING_START, FEE_TYPES, realUserWhere, testUserWhere } from "@/lib/accounting";
+import { formatDay, reportingPeriods } from "@/lib/businessTime";
 
 export const dynamic = "force-dynamic";
 
@@ -19,6 +20,64 @@ async function sumTx(type: string | string[], period: "real" | "test") {
     _sum: { amount: true },
   });
   return round2(r._sum.amount);
+}
+
+// "Money played" = antes paid when beefs went live + side bets placed, by real accounts in the real books.
+async function getMoneyInPlay() {
+  const testIds = (await prisma.user.findMany({ where: testUserWhere, select: { id: true } })).map((u) => u.id);
+  const realChallenger = { challenger: realUserWhere };
+  const periods = reportingPeriods();
+
+  const played = async (from: Date, to: Date) => {
+    const start = from < ACCOUNTING_START ? ACCOUNTING_START : from;
+    if (start >= to) return { total: 0, antes: 0, sideBets: 0, beefsStarted: 0 };
+    const window = { gte: start, lt: to };
+    const [byType, beefsStarted] = await Promise.all([
+      prisma.transaction.groupBy({
+        by: ["type"],
+        where: { type: { in: ["ANTE", "SIDECARD"] }, status: "COMPLETED", createdAt: window, userId: { notIn: testIds } },
+        _sum: { amount: true },
+      }),
+      prisma.beef.count({ where: { startedAt: window, ...realChallenger } }),
+    ]);
+    const antes = round2(byType.find((r) => r.type === "ANTE")?._sum.amount);
+    const sideBets = round2(byType.find((r) => r.type === "SIDECARD")?._sum.amount);
+    return { total: round2(antes + sideBets), antes, sideBets, beefsStarted };
+  };
+
+  const [live, open, yesterday, lastWeek, ytd] = await Promise.all([
+    prisma.beef.aggregate({
+      where: { status: { in: ["LIVE", "JUDGING"] }, ...realChallenger },
+      _sum: { totalPot: true, sideVolume: true },
+      _count: true,
+    }),
+    prisma.beef.aggregate({ where: { status: "OPEN", ...realChallenger }, _sum: { ante: true }, _count: true }),
+    played(periods.yesterday.from, periods.yesterday.to),
+    played(periods.lastWeek.from, periods.lastWeek.to),
+    played(periods.ytd.from, periods.ytd.to),
+  ]);
+
+  const livePots = round2(live._sum.totalPot);
+  const liveSideBets = round2(live._sum.sideVolume);
+  const openAntes = round2(open._sum.ante);
+  const lastDayOfWeek = new Date(periods.lastWeek.to.getTime() - 1);
+
+  return {
+    current: {
+      total: round2(livePots + liveSideBets + openAntes),
+      livePots,
+      liveSideBets,
+      liveBeefs: live._count,
+      openAntes,
+      openBeefs: open._count,
+    },
+    yesterday: { ...yesterday, label: formatDay(periods.yesterday.from) },
+    lastWeek: { ...lastWeek, label: `${formatDay(periods.lastWeek.from)} – ${formatDay(lastDayOfWeek)}` },
+    ytd: {
+      ...ytd,
+      label: periods.ytd.from < ACCOUNTING_START ? `Since ${formatDay(ACCOUNTING_START)} (start of real books)` : `Since ${formatDay(periods.ytd.from)}`,
+    },
+  };
 }
 
 export async function GET(_req: NextRequest) {
@@ -75,6 +134,8 @@ export async function GET(_req: NextRequest) {
       sumTx("PAYOUT", "test"),
     ]);
 
+  const moneyInPlay = await getMoneyInPlay();
+
   const userFunds = round2(realBalances._sum.bankBalance);
   const inPlay = round2((realLivePots._sum.totalPot ?? 0) + (realLivePots._sum.sideVolume ?? 0));
 
@@ -83,6 +144,7 @@ export async function GET(_req: NextRequest) {
 
   return NextResponse.json({
     accountingStart: ACCOUNTING_START.toISOString(),
+    moneyInPlay,
     engagement: {
       totalUsers,
       testUsers,
