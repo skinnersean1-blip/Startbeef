@@ -13,7 +13,6 @@ const CATEGORIES = [
 ];
 
 const HOT_TOPICS = [
-  "Mid Term Elections",
   "Iran War",
   "Donald Trump",
   "Joe Biden",
