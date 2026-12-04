@@ -58,6 +58,7 @@ export default function DashboardPage() {
   const [completedBeefs, setCompletedBeefs] = useState<Beef[]>([]);
   const [forumThreads, setForumThreads] = useState<ForumThread[]>([]);
   const [invitations, setInvitations] = useState<Invitation[]>([]);
+  const invitesLeft = invitations.filter((i) => i.status === "PENDING" && new Date(i.expiresAt) > new Date()).length;
   const [stats, setStats] = useState<Stats>({ wins: 0, losses: 0, totalEarnings: 0, bankBalance: 0 });
   const [loading, setLoading] = useState(true);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
@@ -216,7 +217,7 @@ export default function DashboardPage() {
                   : "text-beef-text-muted hover:text-beef-text"
               }`}
             >
-              INVITATIONS ({invitations.length})
+              INVITATIONS ({invitesLeft} LEFT)
             </button>
             <button
               onClick={() => setActiveTab("wallet")}
