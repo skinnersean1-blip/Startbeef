@@ -6,6 +6,7 @@ import { isTestAccount } from "@/lib/accounting";
 import { MAX_BEEF_HOURS } from "@/lib/beefDuration";
 import { membershipFeeFor } from "@/lib/fees";
 import { sendTimeCounterEmail } from "@/lib/email";
+import { inBackground } from "@/lib/background";
 
 export const dynamic = "force-dynamic";
 
@@ -69,8 +70,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const responderName = (isAnon || responder.isAnonymous)
       ? (responder.anonHandle ?? "A ghost")
       : `@${responder.handle || responder.username}`;
-    sendTimeCounterEmail(beef.challengerId, beef.challenger.email, beefId, beef.claim, responderName, beef.durationHours, hours)
-      .catch((err) => console.error("Failed to send counter-offer email:", err));
+    const to = beef.challenger.email;
+    inBackground("email:time-counter", () =>
+      sendTimeCounterEmail(beef.challengerId, to, beefId, beef.claim, responderName, beef.durationHours, hours));
   }
 
   return NextResponse.json({ offer: { id: offer.id, hours, expiresAt } }, { status: existing ? 200 : 201 });

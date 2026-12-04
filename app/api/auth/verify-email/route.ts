@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { sendVerificationEmail } from "@/lib/email";
 import crypto from "crypto";
+import { inBackground } from "@/lib/background";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +21,7 @@ export async function POST(req: NextRequest) {
       where: { id: user.id },
       data: { emailVerifyToken: newToken, emailVerifyExpiry: expiry },
     });
-    sendVerificationEmail(email, newToken).catch(console.error);
+    inBackground("email:verification", () => sendVerificationEmail(email, newToken));
     return NextResponse.json({ ok: true });
   }
 

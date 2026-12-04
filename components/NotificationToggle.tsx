@@ -23,9 +23,17 @@ export function NotificationToggle() {
 
   async function checkSubscription() {
     try {
-      const registration = await navigator.serviceWorker.ready;
-      const subscription = await registration.pushManager.getSubscription();
+      const registration = await navigator.serviceWorker.getRegistration("/sw.js");
+      const subscription = await registration?.pushManager.getSubscription();
       setIsSubscribed(!!subscription);
+      // Re-register with the server in case it dropped this device or another account used it last.
+      if (subscription && session?.user) {
+        fetch("/api/notifications/subscribe", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(subscription.toJSON()),
+        }).catch(() => {});
+      }
     } catch (error) {
       console.error("Error checking subscription:", error);
     }

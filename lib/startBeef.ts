@@ -4,6 +4,7 @@ import { notifyBeefAccepted } from "@/lib/push";
 import { isTestAccount } from "@/lib/accounting";
 import { isValidBeefHours } from "@/lib/beefDuration";
 import { membershipFeeFor } from "@/lib/fees";
+import { inBackground } from "@/lib/background";
 
 export type StartBeefResult =
   | { ok: true; beef: { id: string; status: string; endsAt: Date | null } }
@@ -117,14 +118,14 @@ export async function startBeef(opts: {
     : `@${beef.challenger.handle || beef.challenger.username}`;
 
   if (beef.challenger.email) {
-    sendBeefAcceptedEmail(beef.challenger.id, beef.challenger.email, beefId, beef.claim, responderName)
-      .catch((err) => console.error("Failed to send beef accepted email:", err));
+    const to = beef.challenger.email;
+    inBackground("email:beef-accepted", () => sendBeefAcceptedEmail(beef.challenger.id, to, beefId, beef.claim, responderName));
   }
   if (responder.email) {
-    sendBeefAcceptanceConfirmationEmail(responder.id, responder.email, beefId, beef.claim, challengerName)
-      .catch((err) => console.error("Failed to send acceptance confirmation email:", err));
+    const to = responder.email;
+    inBackground("email:acceptance-confirmation", () => sendBeefAcceptanceConfirmationEmail(responder.id, to, beefId, beef.claim, challengerName));
   }
-  notifyBeefAccepted(beefId, beef.challengerId).catch(() => {});
+  inBackground("push:beef-accepted", () => notifyBeefAccepted(beefId, beef.challengerId));
 
   return { ok: true, beef: { id: beefId, status: "LIVE", endsAt } };
 }

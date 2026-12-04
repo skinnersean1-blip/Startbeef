@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { judgeBeef, type JudgeMessage } from "@/lib/judges";
 import { sendBeefJudgedEmail } from "@/lib/email";
 import { notifyJudgmentComplete } from "@/lib/push";
+import { inBackground } from "@/lib/background";
 
 export async function executeJudgment(beefId: string): Promise<void> {
   const beef = await prisma.beef.findUnique({
@@ -133,27 +134,17 @@ export async function executeJudgment(beefId: string): Promise<void> {
   const challengerWon = result.winner === "CHALLENGER";
 
   // Send email notifications with preference checking
-  if (beef.challenger.email) {
-    sendBeefJudgedEmail(
-      beef.challenger.id,
-      beef.challenger.email,
-      beefId,
-      beef.claim,
-      challengerWon,
-      challengerWon ? winnerPayout : 0
-    ).catch(() => {});
+  const { challenger, responder } = beef;
+  if (challenger.email) {
+    const to = challenger.email;
+    inBackground("email:judged", () =>
+      sendBeefJudgedEmail(challenger.id, to, beefId, beef.claim, challengerWon, challengerWon ? winnerPayout : 0));
   }
-  if (beef.responder?.email) {
-    sendBeefJudgedEmail(
-      beef.responder.id,
-      beef.responder.email,
-      beefId,
-      beef.claim,
-      !challengerWon,
-      !challengerWon ? winnerPayout : 0
-    ).catch(() => {});
+  if (responder?.email) {
+    const to = responder.email;
+    inBackground("email:judged", () =>
+      sendBeefJudgedEmail(responder.id, to, beefId, beef.claim, !challengerWon, !challengerWon ? winnerPayout : 0));
   }
 
-  // Send push notifications
-  notifyJudgmentComplete(beefId).catch(() => {});
+  inBackground("push:judged", () => notifyJudgmentComplete(beefId));
 }

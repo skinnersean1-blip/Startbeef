@@ -5,6 +5,7 @@ import { generateCodename } from "@/lib/codename";
 import { sendVerificationEmail, sendWelcomeWithInvitesEmail } from "@/lib/email";
 import { z } from "zod";
 import crypto from "crypto";
+import { inBackground } from "@/lib/background";
 
 export const dynamic = "force-dynamic";
 
@@ -180,11 +181,12 @@ export async function POST(req: NextRequest) {
 
     // Send verification email — fire and forget
     if (data.email) {
-      sendVerificationEmail(data.email, emailVerifyToken).catch(console.error);
+      const to = data.email;
+      inBackground("email:verification", () => sendVerificationEmail(to, emailVerifyToken));
 
       // Send welcome email with invitation codes
       const displayName = user.handle || user.username;
-      sendWelcomeWithInvitesEmail(data.email, displayName, newCodes).catch(console.error);
+      inBackground("email:welcome", () => sendWelcomeWithInvitesEmail(to, displayName, newCodes));
     }
 
     return NextResponse.json({

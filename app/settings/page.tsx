@@ -6,6 +6,7 @@ import { useSession } from "next-auth/react";
 import Link from "next/link";
 import { BackButton } from "@/components/BackButton";
 import { TwoFactorSettings } from "@/components/TwoFactorSettings";
+import { NotificationToggle } from "@/components/NotificationToggle";
 
 type NotificationPrefs = {
   challengeAccepted: boolean;
@@ -133,6 +134,16 @@ export default function SettingsPage() {
                 <h2 className="text-xl font-bold">Notification Preferences</h2>
                 <p className="text-sm text-beef-text-muted">Choose which beef updates you want to receive</p>
               </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-4 flex-wrap rounded-lg border border-beef-border p-4 mb-6">
+              <div>
+                <p className="font-bold text-sm">Push notifications on this device</p>
+                <p className="text-xs text-beef-text-muted mt-0.5">
+                  Pop-up alerts in this browser. Turn on separately for each device. On iPhone, add Beef to your Home Screen first.
+                </p>
+              </div>
+              <NotificationToggle />
             </div>
 
             {error && (

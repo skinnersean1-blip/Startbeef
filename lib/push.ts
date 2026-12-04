@@ -98,14 +98,16 @@ export async function sendPushNotification(
       )
     );
 
-    // Clean up invalid subscriptions (410 Gone responses)
+    // Push services answer 404 or 410 once a browser has retired a subscription.
     for (let i = 0; i < results.length; i++) {
       const result = results[i];
-      if (result.status === "rejected" && result.reason?.statusCode === 410) {
-        await prisma.pushSubscription.delete({
-          where: { id: subscriptions[i].id },
-        });
-        console.log(`[PUSH] Removed invalid subscription for user ${userId}`);
+      if (result.status !== "rejected") continue;
+      const code = result.reason?.statusCode;
+      if (code === 404 || code === 410) {
+        await prisma.pushSubscription.delete({ where: { id: subscriptions[i].id } }).catch(() => {});
+        console.log(`[PUSH] Removed expired subscription for user ${userId}`);
+      } else {
+        console.error(`[PUSH] Delivery failed for user ${userId}:`, code ?? result.reason);
       }
     }
 

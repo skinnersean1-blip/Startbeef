@@ -27,26 +27,11 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Check if subscription already exists
-    const existing = await prisma.pushSubscription.findUnique({
+    // Upsert: the same browser can switch accounts, and keys can rotate.
+    await prisma.pushSubscription.upsert({
       where: { endpoint },
-    });
-
-    if (existing) {
-      return NextResponse.json({
-        success: true,
-        message: "Already subscribed"
-      });
-    }
-
-    // Create new subscription
-    await prisma.pushSubscription.create({
-      data: {
-        userId: user.id,
-        endpoint,
-        p256dh: keys.p256dh,
-        auth: keys.auth,
-      },
+      update: { userId: user.id, p256dh: keys.p256dh, auth: keys.auth },
+      create: { userId: user.id, endpoint, p256dh: keys.p256dh, auth: keys.auth },
     });
 
     return NextResponse.json({

@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { notifyNewMessage } from "@/lib/push";
+import { inBackground } from "@/lib/background";
 
 export const dynamic = "force-dynamic";
 
@@ -50,7 +51,8 @@ export async function POST(
   });
 
   // Send push notification to other participant
-  notifyNewMessage(id, session.user.id).catch(() => {});
+  const authorId = session.user.id;
+  inBackground("push:new-message", () => notifyNewMessage(id, authorId));
 
   return NextResponse.json({ message }, { status: 201 });
 }

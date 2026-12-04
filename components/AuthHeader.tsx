@@ -6,6 +6,7 @@ import { useState, useRef, useEffect } from "react";
 import { BankBadge } from "./BankBadge";
 import { MessagesBadge } from "./MessagesBadge";
 import { InviteGateButton } from "./InviteGate";
+import { NotificationToggle } from "./NotificationToggle";
 
 export function AuthHeader() {
   const { data: session, status } = useSession();
@@ -52,6 +53,9 @@ export function AuthHeader() {
               >
                 Dashboard
               </Link>
+              <div className="px-4 py-2">
+                <NotificationToggle />
+              </div>
               <Link
                 href="/account/password"
                 className="block px-4 py-2 text-sm hover:bg-beef-bg transition-colors"

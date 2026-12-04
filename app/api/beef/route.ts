@@ -8,6 +8,7 @@ import { sendAdminNewBeefEmail } from "@/lib/email";
 import { DEFAULT_BEEF_HOURS, MAX_BEEF_HOURS, MIN_BEEF_HOURS } from "@/lib/beefDuration";
 import { membershipFeeFor } from "@/lib/fees";
 import { z } from "zod";
+import { inBackground } from "@/lib/background";
 
 export const dynamic = "force-dynamic";
 
@@ -94,7 +95,7 @@ export async function POST(req: NextRequest) {
     const challengerName = challengerIsAnon
       ? (user as any).anonHandle ?? "GHOST"
       : `@${session.user.handle || session.user.username}`;
-    sendAdminNewBeefEmail(beef.id, claim, challengerName).catch(() => {});
+    inBackground("email:admin-new-beef", () => sendAdminNewBeefEmail(beef.id, claim, challengerName));
 
     const beefWithSelect = await prisma.beef.findUnique({
       where: { id: beef.id },
