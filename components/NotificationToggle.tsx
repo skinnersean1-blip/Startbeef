@@ -47,49 +47,59 @@ export function NotificationToggle() {
 
     setIsLoading(true);
 
+    // Each step reports its own failure so a problem can actually be diagnosed.
+    let step = "registering the service worker";
     try {
-      // Register service worker
       const registration = await navigator.serviceWorker.register("/sw.js");
       await navigator.serviceWorker.ready;
 
-      // Request notification permission
+      step = "asking for notification permission";
       const permission = await Notification.requestPermission();
-
       if (permission !== "granted") {
-        alert("Notification permission denied");
-        setIsLoading(false);
+        alert(
+          permission === "denied"
+            ? "Notifications are blocked for this site. Allow them in your browser's site settings (the icon left of the address bar), then try again."
+            : "Notification permission wasn't granted."
+        );
         return;
       }
 
-      // Get VAPID public key from API
+      step = "loading the push key from the server";
       const vapidResponse = await fetch("/api/notifications/vapid");
-      const { publicKey } = await vapidResponse.json();
+      const vapid = await vapidResponse.json().catch(() => ({}));
+      if (!vapidResponse.ok || !vapid.publicKey) {
+        throw new Error(vapid.error || `server returned ${vapidResponse.status}`);
+      }
+      const applicationServerKey = urlBase64ToUint8Array(vapid.publicKey);
 
-      // Subscribe to push
-      const subscription = await registration.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(publicKey),
-      });
+      step = "subscribing with the browser's push service";
+      let subscription: PushSubscription;
+      try {
+        subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey });
+      } catch (err) {
+        // A leftover subscription made with an older key blocks re-subscribing; clear it and retry once.
+        const existing = await registration.pushManager.getSubscription();
+        if (!existing) throw err;
+        await existing.unsubscribe();
+        subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey });
+      }
 
-      // Send subscription to server
+      step = "saving the subscription to your account";
       const response = await fetch("/api/notifications/subscribe", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          endpoint: subscription.endpoint,
-          keys: {
-            p256dh: arrayBufferToBase64(subscription.getKey("p256dh")),
-            auth: arrayBufferToBase64(subscription.getKey("auth")),
-          },
-        }),
+        body: JSON.stringify(subscription.toJSON()),
       });
-
-      if (!response.ok) throw new Error("Failed to subscribe");
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        throw new Error(body.error || `server returned ${response.status}`);
+      }
 
       setIsSubscribed(true);
     } catch (error) {
-      console.error("Error subscribing:", error);
-      alert("Failed to enable notifications");
+      console.error(`Error subscribing (${step}):`, error);
+      const detail = error instanceof Error ? error.message : String(error);
+      alert(`Couldn't enable notifications while ${step}: ${detail}`);
     } finally {
       setIsLoading(false);
     }
@@ -147,14 +157,4 @@ function urlBase64ToUint8Array(base64String: string) {
     outputArray[i] = rawData.charCodeAt(i);
   }
   return outputArray;
-}
-
-function arrayBufferToBase64(buffer: ArrayBuffer | null) {
-  if (!buffer) return "";
-  const bytes = new Uint8Array(buffer);
-  let binary = "";
-  for (let i = 0; i < bytes.byteLength; i++) {
-    binary += String.fromCharCode(bytes[i]);
-  }
-  return window.btoa(binary);
 }
