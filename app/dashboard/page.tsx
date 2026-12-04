@@ -41,6 +41,7 @@ type Invitation = {
   usedAt: string | null;
   sentToEmail: string | null;
   sentAt: string | null;
+  deliveryStatus: string | null;
   invitee: {
     username: string;
     handle: string | null;
@@ -407,8 +408,9 @@ export default function DashboardPage() {
                             invitationId={inv.id}
                             sentToEmail={inv.sentToEmail}
                             sentAt={inv.sentAt}
+                            deliveryStatus={inv.deliveryStatus}
                             onSent={(email, sentAt) =>
-                              setInvitations((list) => list.map((i) => (i.id === inv.id ? { ...i, sentToEmail: email, sentAt } : i)))
+                              setInvitations((list) => list.map((i) => (i.id === inv.id ? { ...i, sentToEmail: email, sentAt, deliveryStatus: "SENT" } : i)))
                             }
                           />
                         </>

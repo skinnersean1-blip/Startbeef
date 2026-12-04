@@ -31,6 +31,10 @@ export async function POST(req: NextRequest) {
   if (invitation.status !== "PENDING" || invitation.expiresAt <= new Date()) {
     return NextResponse.json({ error: "This invitation has already been used or has expired" }, { status: 409 });
   }
+  // A code is earmarked for one person once emailed; it can be resent to them but not redirected.
+  if (invitation.sentToEmail && invitation.sentToEmail !== email) {
+    return NextResponse.json({ error: `This invite was already sent to ${invitation.sentToEmail}. You can resend it to them.` }, { status: 409 });
+  }
   if (invitation.sentAt && Date.now() - invitation.sentAt.getTime() < RESEND_COOLDOWN_MS) {
     return NextResponse.json({ error: "Give it a minute before sending this invite again" }, { status: 429 });
   }
@@ -53,10 +57,11 @@ export async function POST(req: NextRequest) {
       code: invitation.code,
       expiresAt: invitation.expiresAt,
       note: note || undefined,
+      relatedId: invitation.id,
     });
   } catch (err) {
     console.error("Failed to send invitation email:", err);
-    return NextResponse.json({ error: "We couldn't send that email. Try again, or copy the link instead." }, { status: 502 });
+    return NextResponse.json({ error: "Our email service couldn't send that invite. Try again later, or copy the link instead." }, { status: 502 });
   }
 
   const sentAt = new Date();

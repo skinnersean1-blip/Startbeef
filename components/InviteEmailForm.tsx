@@ -2,32 +2,42 @@
 
 import { useState, type FormEvent } from "react";
 
+const DELIVERY_LABEL: Record<string, { text: string; className: string }> = {
+  SENT: { text: "Sent, waiting for delivery confirmation", className: "text-beef-text-muted" },
+  DELAYED: { text: "Delivery delayed, still trying", className: "text-yellow-400" },
+  DELIVERED: { text: "✓ Delivered", className: "text-green-400" },
+  BOUNCED: { text: "Bounced. The address may be wrong; copy the link and send it another way.", className: "text-red-400" },
+  COMPLAINED: { text: "Marked as spam by the recipient", className: "text-red-400" },
+  FAILED: { text: "Couldn't be sent. Try resending, or copy the link.", className: "text-red-400" },
+};
+
 export function InviteEmailForm({
   invitationId,
   sentToEmail,
   sentAt,
+  deliveryStatus,
   onSent,
 }: {
   invitationId: string;
   sentToEmail: string | null;
   sentAt: string | null;
+  deliveryStatus: string | null;
   onSent: (email: string, sentAt: string) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [email, setEmail] = useState(sentToEmail ?? "");
+  const [email, setEmail] = useState("");
   const [note, setNote] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
 
-  async function submit(e: FormEvent) {
-    e.preventDefault();
+  async function send(to: string, withNote?: string) {
     setSending(true);
     setError("");
     try {
       const res = await fetch("/api/invitations/send", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ invitationId, email, note: note || undefined }),
+        body: JSON.stringify({ invitationId, email: to, note: withNote || undefined }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -43,18 +53,38 @@ export function InviteEmailForm({
     setSending(false);
   }
 
-  return (
-    <div className="mt-3">
-      {sentToEmail && sentAt && !open && (
-        <p className="text-xs text-beef-text-muted mb-2">
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    send(email, note);
+  };
+
+  if (sentToEmail && sentAt) {
+    const delivery = deliveryStatus ? DELIVERY_LABEL[deliveryStatus] : null;
+    return (
+      <div className="mt-3 space-y-2">
+        <p className="text-xs text-beef-text-muted">
           ✉️ Emailed to <span className="text-beef-text font-bold">{sentToEmail}</span> on{" "}
           {new Date(sentAt).toLocaleDateString()}
         </p>
-      )}
+        {delivery && <p className={`text-xs ${delivery.className}`}>{delivery.text}</p>}
+        {error && <p className="text-xs text-red-400">{error}</p>}
+        <button
+          type="button"
+          onClick={() => send(sentToEmail)}
+          disabled={sending}
+          className="btn-secondary text-xs px-4 py-2 disabled:opacity-50"
+        >
+          {sending ? "RESENDING..." : "RESEND"}
+        </button>
+      </div>
+    );
+  }
 
+  return (
+    <div className="mt-3">
       {!open ? (
         <button type="button" onClick={() => setOpen(true)} className="btn-primary text-xs px-4 py-2">
-          {sentToEmail ? "RESEND OR SEND TO SOMEONE ELSE" : "✉️ EMAIL INVITE"}
+          ✉️ EMAIL INVITE
         </button>
       ) : (
         <form onSubmit={submit} className="space-y-3 rounded-lg border border-beef-border p-4">
@@ -86,6 +116,7 @@ export function InviteEmailForm({
           </div>
           <p className="text-xs text-beef-text-muted">
             We&apos;ll send a Welcome to Beef email from you with a button that opens sign-up, code already filled in.
+            Once sent, this code is reserved for that person. Double-check the address.
           </p>
           {error && <p className="text-xs text-red-400">{error}</p>}
           <div className="flex gap-2">

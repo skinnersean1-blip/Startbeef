@@ -27,6 +27,14 @@ export async function GET(req: NextRequest) {
       orderBy: { createdAt: "desc" },
     });
 
+    const logs = await prisma.emailLog.findMany({
+      where: { type: "INVITE", relatedId: { in: invitations.map((i) => i.id) } },
+      orderBy: { createdAt: "desc" },
+      select: { relatedId: true, status: true },
+    });
+    const latestDelivery = new Map<string, string>();
+    for (const l of logs) if (l.relatedId && !latestDelivery.has(l.relatedId)) latestDelivery.set(l.relatedId, l.status);
+
     return NextResponse.json({
       invitations: invitations.map((inv) => ({
         id: inv.id,
@@ -37,6 +45,7 @@ export async function GET(req: NextRequest) {
         usedAt: inv.usedAt,
         sentToEmail: inv.sentToEmail,
         sentAt: inv.sentAt,
+        deliveryStatus: latestDelivery.get(inv.id) ?? null,
         invitee: inv.invitee
           ? {
               username: inv.invitee.username,

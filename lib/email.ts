@@ -8,8 +8,38 @@ function getResend() {
   return _resend;
 }
 
-const FROM = process.env.EMAIL_FROM || "Beef <onboarding@resend.dev>";
+export const FROM = process.env.EMAIL_FROM || "Beef <onboarding@resend.dev>";
 const BASE_URL = process.env.NEXTAUTH_URL || "https://startbeef.com";
+
+type EmailMeta = string | { type: string; relatedId?: string };
+type EmailPayload = { from: string; to: string | string[]; subject: string; html: string };
+
+// The Resend SDK returns API errors instead of throwing, so every send must go through here:
+// it logs the attempt (delivery is confirmed later by the Resend webhook) and turns errors into throws.
+async function deliver(meta: EmailMeta, payload: EmailPayload) {
+  const { type, relatedId } = typeof meta === "string" ? { type: meta, relatedId: undefined } : meta;
+  const to = Array.isArray(payload.to) ? payload.to.join(", ") : payload.to;
+
+  let resendId: string | null = null;
+  let error: string | null = null;
+  try {
+    const result = await getResend().emails.send(payload);
+    if (result.error) error = `${result.error.name}: ${result.error.message}`;
+    else resendId = result.data?.id ?? null;
+  } catch (err) {
+    error = err instanceof Error ? err.message : String(err);
+  }
+
+  try {
+    await prisma.emailLog.create({
+      data: { resendId, to, type, relatedId: relatedId ?? null, status: error ? "FAILED" : "SENT", error },
+    });
+  } catch (logErr) {
+    console.error("Failed to write email log:", logErr);
+  }
+
+  if (error) throw new Error(`Email not sent (${type} to ${to}): ${error}`);
+}
 
 // ── Notification Preference Checker ───────────────────────────────────────────
 
@@ -40,7 +70,7 @@ type NotificationPrefs = {
 
 export async function sendVerificationEmail(to: string, token: string) {
   const url = `${BASE_URL}/auth/verify-email?token=${token}`;
-  await getResend().emails.send({
+  await deliver("VERIFICATION", {
     from: FROM,
     to,
     subject: "Verify your Beef account",
@@ -58,7 +88,7 @@ export async function sendVerificationEmail(to: string, token: string) {
 
 export async function sendPasswordResetEmail(to: string, token: string) {
   const url = `${BASE_URL}/auth/reset-password?token=${token}`;
-  await getResend().emails.send({
+  await deliver("PASSWORD_RESET", {
     from: FROM,
     to,
     subject: "Reset your Beef password",
@@ -87,7 +117,7 @@ export async function sendBeefAcceptedEmail(
   }
 
   const url = `${BASE_URL}/beef/${beefId}`;
-  await getResend().emails.send({
+  await deliver("BEEF_ACCEPTED", {
     from: FROM,
     to: challengerEmail,
     subject: "Your Beef was accepted — it's ON",
@@ -114,7 +144,7 @@ export async function sendBeefAcceptanceConfirmationEmail(
   }
 
   const url = `${BASE_URL}/beef/${beefId}`;
-  await getResend().emails.send({
+  await deliver("BEEF_ACCEPTED_CONFIRMATION", {
     from: FROM,
     to: responderEmail,
     subject: "You accepted the beef — it's ON",
@@ -137,11 +167,12 @@ export async function sendInvitationEmail(opts: {
   code: string;
   expiresAt: Date;
   note?: string;
+  relatedId?: string;
 }) {
   const { to, inviterName, code, expiresAt, note } = opts;
   const url = `${BASE_URL}/auth/signup?invite=${encodeURIComponent(code)}&email=${encodeURIComponent(to)}`;
   const expires = expiresAt.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
-  await getResend().emails.send({
+  await deliver({ type: "INVITE", relatedId: opts.relatedId }, {
     from: FROM,
     to,
     subject: `${inviterName} invited you to Beef`,
@@ -171,7 +202,7 @@ export async function sendTimeCounterEmail(
   if (!(await shouldNotify(challengerUserId, "challengeAccepted"))) return;
 
   const url = `${BASE_URL}/beef/${beefId}`;
-  await getResend().emails.send({
+  await deliver("TIME_COUNTER", {
     from: FROM,
     to: challengerEmail,
     subject: `${responderName} will take your beef with ${counterHours} hours on the clock`,
@@ -200,7 +231,7 @@ export async function sendBeefJudgedEmail(
 
   const url = `${BASE_URL}/beef/${beefId}`;
   const subject = won ? `You won $${payout.toFixed(2)} — the judge has spoken` : "The judge has ruled — better luck next time";
-  await getResend().emails.send({
+  await deliver("BEEF_JUDGED", {
     from: FROM,
     to: userEmail,
     subject,
@@ -222,7 +253,7 @@ export async function sendAdminNewBeefEmail(beefId: string, claim: string, chall
   const adminEmail = process.env.ADMIN_EMAIL;
   if (!adminEmail) return;
   const url = `${BASE_URL}/beef/${beefId}`;
-  await getResend().emails.send({
+  await deliver("ADMIN_NEW_BEEF", {
     from: FROM,
     to: adminEmail,
     subject: `New Beef posted by ${challengerName}`,
@@ -237,7 +268,7 @@ export async function sendAdminNewBeefEmail(beefId: string, claim: string, chall
 
 export async function sendGrandfatheredUserEmail(to: string, displayName: string, inviteCodes: string[]) {
   const url = `${BASE_URL}/dashboard`;
-  await getResend().emails.send({
+  await deliver("FOUNDING_MEMBER", {
     from: FROM,
     to,
     subject: "Your StartBeef Account Has Been Updated 🥩",
@@ -262,7 +293,7 @@ export async function sendGrandfatheredUserEmail(to: string, displayName: string
 
 export async function sendWelcomeWithInvitesEmail(to: string, displayName: string, inviteCodes: string[]) {
   const url = `${BASE_URL}/dashboard`;
-  await getResend().emails.send({
+  await deliver("WELCOME_INVITES", {
     from: FROM,
     to,
     subject: "Welcome to StartBeef! Here are your invitation codes 🥩",

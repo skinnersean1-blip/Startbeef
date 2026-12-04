@@ -285,6 +285,8 @@ function OverviewTab({ stats }: { stats: Stats | null }) {
         </div>
       </div>
 
+      <EmailDeliveryPanel />
+
       {/* Admin Actions */}
       <div className="bg-gradient-to-r from-orange-50 to-amber-50 border border-orange-200 rounded-xl p-6">
         <p className="text-xs font-bold tracking-widest text-orange-600 mb-3">ADMIN ACTIONS</p>
@@ -1345,6 +1347,82 @@ function FlaggedTab() {
           );
         })}
       </div>
+    </div>
+  );
+}
+
+type EmailHealth = {
+  windowDays: number; total: number; delivered: number; deliveryRate: number | null; notDelivered: number;
+  rejected: number; bounced: number; delayed: number; unconfirmed: number; pending: number; warnings: string[];
+  problems: { id: string; to: string; type: string; status: string; error: string | null; createdAt: string }[];
+};
+
+const EMAIL_TYPE_LABEL: Record<string, string> = {
+  VERIFICATION: "Email verification", PASSWORD_RESET: "Password reset", INVITE: "Invitation",
+  BEEF_ACCEPTED: "Debate accepted", BEEF_ACCEPTED_CONFIRMATION: "Acceptance confirmation", TIME_COUNTER: "Counter-offer",
+  BEEF_JUDGED: "Verdict", ADMIN_NEW_BEEF: "Admin alert", FOUNDING_MEMBER: "Founding member", WELCOME_INVITES: "Welcome",
+};
+
+function EmailDeliveryPanel() {
+  const [h, setH] = useState<EmailHealth | null>(null);
+
+  useEffect(() => {
+    const load = () => fetch("/api/admin/email-health").then((r) => (r.ok ? r.json() : null)).then((d) => d && setH(d)).catch(() => {});
+    load();
+    const t = setInterval(load, 60_000);
+    return () => clearInterval(t);
+  }, []);
+
+  if (!h) return null;
+  const tiles = [
+    { label: "EMAILS SENT", value: h.total.toLocaleString(), sub: `Last ${h.windowDays} days, all email types`, alert: false },
+    { label: "DELIVERED", value: h.delivered.toLocaleString(), sub: h.deliveryRate === null ? "No emails yet" : `${h.deliveryRate}% delivery rate`, alert: false },
+    { label: "NOT DELIVERED", value: h.notDelivered.toLocaleString(), sub: `${h.rejected} rejected by Resend · ${h.bounced} bounced/spam · ${h.delayed} delayed · ${h.unconfirmed} unconfirmed`, alert: h.notDelivered > 0 },
+    { label: "AWAITING CONFIRMATION", value: h.pending.toLocaleString(), sub: "Sent in the last 30 minutes", alert: false },
+  ];
+
+  return (
+    <div>
+      <div className="flex items-center justify-between gap-3 mb-3 flex-wrap">
+        <p className="text-xs font-bold tracking-widest text-gray-500">EMAIL DELIVERY</p>
+        <p className="text-xs text-gray-400">Via Resend delivery webhooks · refreshes every 60s</p>
+      </div>
+      {h.warnings.length > 0 && (
+        <div className="mb-4 rounded-xl border border-red-200 bg-red-50 p-4 space-y-1">
+          {h.warnings.map((w) => <p key={w} className="text-xs text-red-600">⚠ {w}</p>)}
+        </div>
+      )}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {tiles.map((t) => (
+          <div key={t.label} className={`border rounded-xl p-6 shadow-sm ${t.alert ? "bg-red-50 border-red-200" : "bg-white border-gray-200"}`}>
+            <p className="text-xs font-bold tracking-widest text-gray-400 mb-2">{t.label}</p>
+            <p className={`text-3xl font-bold ${t.alert ? "text-red-500" : "text-orange-500"}`}>{t.value}</p>
+            <p className="text-xs text-gray-400 mt-1">{t.sub}</p>
+          </div>
+        ))}
+      </div>
+      {h.problems.length > 0 && (
+        <div className="mt-4 bg-white border border-gray-200 rounded-xl shadow-sm overflow-x-auto">
+          <table className="w-full">
+            <thead className="border-b border-gray-100">
+              <tr>{["WHEN", "TYPE", "RECIPIENT", "STATUS", "REASON"].map((c) => (
+                <th key={c} className="text-left text-[10px] font-bold tracking-widest text-gray-400 px-3 py-2">{c}</th>
+              ))}</tr>
+            </thead>
+            <tbody>
+              {h.problems.map((p) => (
+                <tr key={p.id} className="border-b border-gray-50 last:border-0 align-top">
+                  <td className="px-3 py-2 text-xs text-gray-500 whitespace-nowrap">{timeAgo(p.createdAt)}</td>
+                  <td className="px-3 py-2 text-xs text-gray-700 whitespace-nowrap">{EMAIL_TYPE_LABEL[p.type] ?? p.type}</td>
+                  <td className="px-3 py-2 text-xs text-gray-700 whitespace-nowrap">{p.to}</td>
+                  <td className="px-3 py-2 text-xs font-bold text-red-500 whitespace-nowrap">{p.status}</td>
+                  <td className="px-3 py-2 text-xs text-gray-500">{p.error ?? "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }

@@ -262,6 +262,23 @@ model Transaction {
   updatedAt     DateTime  @updatedAt
 }
 
+// One row per outgoing email; status advances via the Resend webhook.
+model EmailLog {
+  id        String    @id @default(cuid())
+  resendId  String?   @unique
+  to        String
+  type      String    // VERIFICATION, PASSWORD_RESET, INVITE, BEEF_ACCEPTED, BEEF_JUDGED, ...
+  relatedId String?   // e.g. the Invitation id for INVITE emails
+  status    String    // SENT, DELIVERED, DELAYED, BOUNCED, COMPLAINED, FAILED
+  error     String?
+  openedAt  DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([createdAt])
+  @@index([relatedId])
+}
+
 model PushSubscription {
   id            String    @id @default(cuid())
 
