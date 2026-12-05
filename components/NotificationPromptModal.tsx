@@ -128,7 +128,7 @@ export function NotificationPromptModal() {
   const noneEnabled = Object.values(prefs).every((v) => !v);
 
   return (
-    <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4">
+    <div data-blocking-prompt className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4">
       <div className="bg-beef-bg-card border-2 border-beef-gold rounded-2xl max-w-lg w-full p-8 shadow-2xl">
         <div className="text-center mb-6">
           <span className="text-5xl mb-4 block">🔔</span>

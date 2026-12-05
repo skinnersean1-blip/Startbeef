@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { BackButton } from "@/components/BackButton";
 import { browserSupportsWebAuthn, startAuthentication } from "@simplewebauthn/browser";
+import { PASSKEY_OFFER_FLAG } from "@/components/PasskeyNudge";
 
 function SignInForm() {
   const router = useRouter();
@@ -82,6 +83,7 @@ function SignInForm() {
       }
 
       // No 2FA or check failed - proceed normally
+      try { sessionStorage.setItem(PASSKEY_OFFER_FLAG, "1"); } catch { /* storage blocked */ }
       router.push(callbackUrl);
       router.refresh();
     } catch {

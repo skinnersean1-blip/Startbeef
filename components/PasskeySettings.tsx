@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { browserSupportsWebAuthn, startRegistration } from "@simplewebauthn/browser";
+import { browserSupportsWebAuthn } from "@simplewebauthn/browser";
+import { registerPasskey } from "@/lib/passkeyClient";
 
 type Passkey = { id: string; deviceType: string; backedUp: boolean; createdAt: string; lastUsedAt: string };
 
@@ -24,23 +25,12 @@ export function PasskeySettings() {
     setBusy("add");
     setError("");
     setNotice("");
-    try {
-      const optionsRes = await fetch("/api/passkeys/register/options", { method: "POST" });
-      if (!optionsRes.ok) throw new Error((await optionsRes.json().catch(() => ({}))).error || "Couldn't start passkey setup");
-      const attestation = await startRegistration({ optionsJSON: await optionsRes.json() });
-      const verifyRes = await fetch("/api/passkeys/register/verify", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(attestation),
-      });
-      const data = await verifyRes.json().catch(() => ({}));
-      if (!verifyRes.ok) throw new Error(data.error || "Couldn't save that passkey");
+    const result = await registerPasskey();
+    if (result.ok) {
       setNotice("Passkey added. You can now sign in with it.");
       load();
-    } catch (err) {
-      const e = err as Error & { name?: string };
-      // Cancelling the system prompt throws NotAllowedError; that's not worth an error banner.
-      if (e.name !== "NotAllowedError") setError(e.name === "InvalidStateError" ? "This device already has a Beef passkey." : e.message);
+    } else if (!result.cancelled) {
+      setError(result.error);
     }
     setBusy(null);
   }
