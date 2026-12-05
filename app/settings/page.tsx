@@ -6,6 +6,7 @@ import { useSession } from "next-auth/react";
 import Link from "next/link";
 import { BackButton } from "@/components/BackButton";
 import { TwoFactorSettings } from "@/components/TwoFactorSettings";
+import { PasskeySettings } from "@/components/PasskeySettings";
 import { NotificationToggle } from "@/components/NotificationToggle";
 
 type NotificationPrefs = {
@@ -265,6 +266,7 @@ export default function SettingsPage() {
           </div>
 
           {/* Two-Factor Authentication Section */}
+          <PasskeySettings />
           <TwoFactorSettings />
         </div>
       </div>

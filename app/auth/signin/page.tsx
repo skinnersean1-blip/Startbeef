@@ -1,10 +1,11 @@
 "use client";
 
-import { Suspense, useState, type FormEvent } from "react";
+import { Suspense, useEffect, useState, type FormEvent } from "react";
 import { signIn } from "next-auth/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { BackButton } from "@/components/BackButton";
+import { browserSupportsWebAuthn, startAuthentication } from "@simplewebauthn/browser";
 
 function SignInForm() {
   const router = useRouter();
@@ -19,6 +20,31 @@ function SignInForm() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+
+  const [passkeyLoading, setPasskeyLoading] = useState(false);
+  const [passkeySupported, setPasskeySupported] = useState(false);
+  useEffect(() => setPasskeySupported(browserSupportsWebAuthn()), []);
+
+  const handlePasskey = async () => {
+    setError("");
+    setPasskeyLoading(true);
+    try {
+      const optionsRes = await fetch("/api/passkeys/login/options", { method: "POST" });
+      const assertion = await startAuthentication({ optionsJSON: await optionsRes.json() });
+      const result = await signIn("passkey", { response: JSON.stringify(assertion), redirect: false });
+      if (result?.error) {
+        setError("That passkey isn't linked to a Beef account. Sign in with your password, then add a passkey in Settings.");
+        setPasskeyLoading(false);
+        return;
+      }
+      router.push(callbackUrl);
+      router.refresh();
+    } catch (err) {
+      // Cancelling the system prompt throws NotAllowedError.
+      if ((err as Error).name !== "NotAllowedError") setError("Passkey sign-in didn't work. Try again or use your password.");
+      setPasskeyLoading(false);
+    }
+  };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -147,6 +173,24 @@ function SignInForm() {
           </Link>
         </div>
       </form>
+
+      {passkeySupported && (
+        <>
+          <div className="flex items-center gap-3 my-6">
+            <div className="flex-1 h-px bg-beef-border" />
+            <span className="text-xs text-beef-text-muted tracking-widest">OR</span>
+            <div className="flex-1 h-px bg-beef-border" />
+          </div>
+          <button
+            type="button"
+            onClick={handlePasskey}
+            disabled={passkeyLoading || loading}
+            className="w-full btn-secondary disabled:opacity-50"
+          >
+            {passkeyLoading ? "WAITING FOR YOUR DEVICE..." : "🔑 SIGN IN WITH A PASSKEY"}
+          </button>
+        </>
+      )}
 
       <div className="mt-6 text-center">
         <p className="text-muted text-sm">

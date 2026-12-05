@@ -3,6 +3,8 @@ import CredentialsProvider from "next-auth/providers/credentials";
 import { compare } from "bcryptjs";
 import { prisma } from "./prisma";
 import { isAdmin } from "./admin";
+import { verifyAuthenticationResponse, type AuthenticationResponseJSON } from "@simplewebauthn/server";
+import { allowedOrigin, readChallenge, rpID, toWebAuthnCredential } from "./passkeys";
 
 export const authOptions: NextAuthOptions = {
   session: {
@@ -49,6 +51,56 @@ export const authOptions: NextAuthOptions = {
           throw new Error("Invalid credentials");
         }
 
+        return {
+          id: user.id,
+          email: user.email,
+          username: user.username,
+          handle: user.handle,
+          isAnonymous: user.isAnonymous,
+          anonHandle: user.anonHandle,
+        };
+      },
+    }),
+    // A passkey proves possession of the device plus a biometric/PIN, so it stands in for password + 2FA.
+    CredentialsProvider({
+      id: "passkey",
+      name: "passkey",
+      credentials: { response: { label: "Passkey response", type: "text" } },
+      async authorize(credentials, req) {
+        const headers = (req?.headers ?? {}) as Record<string, string | undefined>;
+        const challenge = readChallenge(headers.cookie, "login", "");
+        const origin = allowedOrigin(headers.origin);
+        if (!credentials?.response || !challenge || !origin) throw new Error("Passkey sign-in expired");
+
+        let response: AuthenticationResponseJSON;
+        try {
+          response = JSON.parse(credentials.response);
+        } catch {
+          throw new Error("Invalid passkey response");
+        }
+
+        const authenticator = await prisma.authenticator.findUnique({
+          where: { credentialID: response.id },
+          include: { user: true },
+        });
+        if (!authenticator) throw new Error("Passkey not recognized");
+
+        const { verified, authenticationInfo } = await verifyAuthenticationResponse({
+          response,
+          expectedChallenge: challenge,
+          expectedOrigin: origin,
+          expectedRPID: rpID(),
+          credential: toWebAuthnCredential(authenticator),
+          requireUserVerification: false,
+        }).catch(() => ({ verified: false, authenticationInfo: null }));
+        if (!verified || !authenticationInfo) throw new Error("Passkey verification failed");
+
+        await prisma.authenticator.update({
+          where: { id: authenticator.id },
+          data: { counter: authenticationInfo.newCounter, lastUsedAt: new Date() },
+        });
+
+        const user = authenticator.user;
         return {
           id: user.id,
           email: user.email,
