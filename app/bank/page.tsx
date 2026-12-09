@@ -97,6 +97,11 @@ function BankContent() {
     if (res.ok) {
       const data = await res.json();
       setStripeConnected(data.connected);
+      if (data.reconnectRequired) {
+        setMessage({ type: "error", text: "Your previous payout account couldn't be found on Stripe. Please connect your Stripe account again to withdraw." });
+      } else if (data.onboardingIncomplete) {
+        setMessage({ type: "error", text: "Your Stripe payout account isn't finished yet. Click Connect to complete Stripe's setup steps." });
+      }
     }
   }, []);
 
@@ -254,6 +259,7 @@ function BankContent() {
       const errorMsg = data.details ? `${data.error}: ${data.details}` : data.error;
       setMessage({ type: "error", text: errorMsg });
       console.error("Withdrawal error:", data);
+      if (res.status === 409) fetchStripeConnect(); // payout account was disconnected; show the Connect button
       return;
     }
 

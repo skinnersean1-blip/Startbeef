@@ -4,6 +4,8 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { stripe, ANTE_MIN } from "@/lib/stripe";
 import { isTestAccount } from "@/lib/accounting";
+import { forgetConnectAccount, isMissingStripeAccount } from "@/lib/stripeConnect";
+import crypto from "crypto";
 
 export const dynamic = "force-dynamic";
 
@@ -44,53 +46,72 @@ export async function POST(req: NextRequest) {
     }, { status: 400 });
   }
 
-  if (user.bankBalance < dollars) {
+  const withdrawal = Math.round(dollars * 100) / 100;
+
+  // Reserve the money first so two simultaneous withdrawals can't both pass a balance check.
+  const reserved = await prisma.user.updateMany({
+    where: { id: session.user.id, bankBalance: { gte: withdrawal } },
+    data: { bankBalance: { decrement: withdrawal } },
+  });
+  if (reserved.count === 0) {
     return NextResponse.json({ error: "Insufficient balance" }, { status: 400 });
+  }
+  const refund = () =>
+    prisma.user.update({ where: { id: session.user.id }, data: { bankBalance: { increment: withdrawal } } });
+
+  let transferId: string;
+  try {
+    const transfer = await stripe.transfers.create(
+      {
+        amount: Math.round(withdrawal * 100),
+        currency: "usd",
+        destination: user.stripeConnectAccountId,
+        description: `Withdrawal for ${user.email || session.user.id}`,
+        metadata: { userId: session.user.id },
+      },
+      { idempotencyKey: `withdraw-${session.user.id}-${crypto.randomUUID()}` }
+    );
+    transferId = transfer.id;
+  } catch (err) {
+    await refund();
+    console.error("Withdrawal transfer failed:", err);
+    if (isMissingStripeAccount(err)) {
+      await forgetConnectAccount(session.user.id);
+      return NextResponse.json(
+        { error: "Your payout account couldn't be found on Stripe, so it's been disconnected. Connect it again to withdraw. Your balance hasn't changed." },
+        { status: 409 }
+      );
+    }
+    if ((err as { code?: string }).code === "balance_insufficient") {
+      return NextResponse.json(
+        { error: "Withdrawals are briefly unavailable while recent deposits finish clearing. Your balance hasn't changed; please try again in a few days." },
+        { status: 503 }
+      );
+    }
+    return NextResponse.json(
+      { error: "Stripe couldn't process this withdrawal. Your balance hasn't changed; please try again later." },
+      { status: 502 }
+    );
   }
 
   try {
-    // Create Stripe transfer to connected account
-    const transfer = await stripe.transfers.create({
-      amount: Math.round(dollars * 100), // Convert to cents
-      currency: "usd",
-      destination: user.stripeConnectAccountId!,
-      description: `Withdrawal for ${user.email || session.user.id}`,
-      metadata: {
+    await prisma.transaction.create({
+      data: {
         userId: session.user.id,
-        email: user.email || "",
+        type: "WITHDRAWAL",
+        amount: withdrawal,
+        status: "COMPLETED",
+        paymentProvider: "stripe",
+        paymentId: transferId,
       },
-    });
-
-    // Deduct balance and record completed withdrawal
-    await prisma.$transaction([
-      prisma.user.update({
-        where: { id: session.user.id },
-        data: { bankBalance: { decrement: dollars } },
-      }),
-      prisma.transaction.create({
-        data: {
-          userId: session.user.id,
-          type: "WITHDRAWAL",
-          amount: dollars,
-          status: "COMPLETED",
-          paymentProvider: "stripe",
-          paymentId: transfer.id,
-        },
-      }),
-    ]);
-
-    return NextResponse.json({
-      success: true,
-      message: "Withdrawal completed! Funds transferred to your Stripe account. You can withdraw to your bank from your Stripe dashboard."
     });
   } catch (err) {
-    console.error("Withdrawal processing error:", err);
-    return NextResponse.json(
-      {
-        error: "Failed to process withdrawal",
-        details: err instanceof Error ? err.message : undefined,
-      },
-      { status: 500 }
-    );
+    // The money already moved; don't report failure, but make the missing ledger row visible.
+    console.error(`Withdrawal ${transferId} succeeded but its transaction record failed:`, err);
   }
+
+  return NextResponse.json({
+    success: true,
+    message: "Withdrawal sent to your Stripe account. It will reach your bank on Stripe's normal payout schedule.",
+  });
 }

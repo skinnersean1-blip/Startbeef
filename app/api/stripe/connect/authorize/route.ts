@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { stripe } from "@/lib/stripe";
 import { prisma } from "@/lib/prisma";
+import { forgetConnectAccount, retrieveConnectAccount } from "@/lib/stripeConnect";
 
 export const dynamic = "force-dynamic";
 
@@ -29,6 +30,12 @@ export async function GET(req: NextRequest) {
     }
 
     let accountId = user.stripeConnectAccountId;
+
+    // A stored ID this Stripe key can't see (deleted, test mode, other platform) would block onboarding forever.
+    if (accountId && !(await retrieveConnectAccount(accountId))) {
+      await forgetConnectAccount(session.user.id);
+      accountId = null;
+    }
 
     // Create Stripe Connect Account if doesn't exist
     if (!accountId) {
