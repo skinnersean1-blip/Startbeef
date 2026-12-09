@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
-import { stripe } from "@/lib/stripe";
 import { prisma } from "@/lib/prisma";
+import { forgetConnectAccount, isPayoutReady, retrieveConnectAccount } from "@/lib/stripeConnect";
 
 export const dynamic = "force-dynamic";
 
-// Handle return from Stripe Connect Account Links onboarding
+// Stripe sends the user back here after onboarding.
 export async function GET(req: NextRequest) {
   const session = await getServerSession(authOptions);
   if (!session?.user?.id) {
@@ -18,42 +18,29 @@ export async function GET(req: NextRequest) {
       where: { id: session.user.id },
       select: { stripeConnectAccountId: true },
     });
-
     if (!user?.stripeConnectAccountId) {
-      return NextResponse.redirect(
-        new URL("/bank?connect_error=No connected account found", req.url)
-      );
+      return NextResponse.redirect(new URL("/bank?connect_error=No connected account found", req.url));
     }
 
-    // Check if account is fully onboarded
-    const account = await stripe.accounts.retrieve(user.stripeConnectAccountId);
-
-    // Check if charges are enabled (means onboarding is complete)
-    if (account.charges_enabled && account.payouts_enabled) {
-      // Mark as onboarded
-      await prisma.user.update({
-        where: { id: session.user.id },
-        data: { stripeConnectOnboarded: true },
-      });
-
-      return NextResponse.redirect(
-        new URL("/bank?connect_success=true", req.url)
-      );
-    } else {
-      // Onboarding not complete - redirect back to onboarding
-      return NextResponse.redirect(
-        new URL("/bank?connect_error=Please complete Stripe onboarding", req.url)
-      );
+    const account = await retrieveConnectAccount(user.stripeConnectAccountId);
+    if (!account) {
+      await forgetConnectAccount(session.user.id);
+      return NextResponse.redirect(new URL("/bank?connect_error=Your payout account couldn't be found. Please connect again.", req.url));
     }
+
+    if (isPayoutReady(account)) {
+      await prisma.user.update({ where: { id: session.user.id }, data: { stripeConnectOnboarded: true } });
+      return NextResponse.redirect(new URL("/bank?connect_success=true", req.url));
+    }
+
+    // Stripe can take a moment to activate capabilities after onboarding; the bank page re-checks on load.
+    return NextResponse.redirect(
+      new URL("/bank?connect_error=Stripe is still verifying your details, or a step is unfinished. Check back shortly, or click Connect to finish.", req.url)
+    );
   } catch (err) {
     console.error("Stripe Connect callback error:", err);
     return NextResponse.redirect(
-      new URL(
-        `/bank?connect_error=${encodeURIComponent(
-          err instanceof Error ? err.message : "Connection failed"
-        )}`,
-        req.url
-      )
+      new URL(`/bank?connect_error=${encodeURIComponent(err instanceof Error ? err.message : "Connection failed")}`, req.url)
     );
   }
 }

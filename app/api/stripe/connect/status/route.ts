@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { forgetConnectAccount, retrieveConnectAccount } from "@/lib/stripeConnect";
+import { forgetConnectAccount, isPayoutReady, retrieveConnectAccount } from "@/lib/stripeConnect";
 
 export const dynamic = "force-dynamic";
 
@@ -35,7 +35,7 @@ export async function GET() {
     return NextResponse.json({ connected: false, reconnectRequired: true });
   }
 
-  const ready = !!account.payouts_enabled;
+  const ready = isPayoutReady(account);
   if (ready !== user.stripeConnectOnboarded) {
     await prisma.user.update({ where: { id: session.user.id }, data: { stripeConnectOnboarded: ready } });
   }

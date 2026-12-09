@@ -1,13 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
-import { stripe } from "@/lib/stripe";
 import { prisma } from "@/lib/prisma";
-import { forgetConnectAccount, retrieveConnectAccount } from "@/lib/stripeConnect";
+import {
+  createOnboardingLink,
+  createRecipientAccount,
+  forgetConnectAccount,
+  retrieveConnectAccount,
+} from "@/lib/stripeConnect";
 
 export const dynamic = "force-dynamic";
 
-// Create Stripe Connect Account and redirect to onboarding using Account Links
+// Create (if needed) the user's Stripe payout account and send them to Stripe's onboarding.
 export async function GET(req: NextRequest) {
   const session = await getServerSession(authOptions);
   if (!session?.user?.id) {
@@ -17,16 +21,10 @@ export async function GET(req: NextRequest) {
   try {
     const user = await prisma.user.findUnique({
       where: { id: session.user.id },
-      select: {
-        email: true,
-        stripeConnectAccountId: true,
-      },
+      select: { email: true, handle: true, username: true, stripeConnectAccountId: true },
     });
-
     if (!user) {
-      return NextResponse.redirect(
-        new URL("/bank?connect_error=User not found", req.url)
-      );
+      return NextResponse.redirect(new URL("/bank?connect_error=User not found", req.url));
     }
 
     let accountId = user.stripeConnectAccountId;
@@ -37,42 +35,25 @@ export async function GET(req: NextRequest) {
       accountId = null;
     }
 
-    // Create Stripe Connect Account if doesn't exist
     if (!accountId) {
-      const account = await stripe.accounts.create({
-        type: "express",
-        email: user.email || undefined,
-        metadata: {
-          userId: session.user.id,
-        },
+      const account = await createRecipientAccount({
+        userId: session.user.id,
+        email: user.email,
+        displayName: `@${user.handle || user.username}`,
       });
       accountId = account.id;
-
-      // Save account ID
       await prisma.user.update({
         where: { id: session.user.id },
-        data: { stripeConnectAccountId: accountId },
+        data: { stripeConnectAccountId: accountId, stripeConnectOnboarded: false },
       });
     }
 
-    // Create Account Link for onboarding
-    const accountLink = await stripe.accountLinks.create({
-      account: accountId,
-      refresh_url: `${process.env.NEXTAUTH_URL}/api/stripe/connect/authorize`,
-      return_url: `${process.env.NEXTAUTH_URL}/api/stripe/connect/callback`,
-      type: "account_onboarding",
-    });
-
-    return NextResponse.redirect(accountLink.url);
+    const link = await createOnboardingLink(accountId);
+    return NextResponse.redirect(link.url);
   } catch (err) {
     console.error("Stripe Connect authorize error:", err);
     return NextResponse.redirect(
-      new URL(
-        `/bank?connect_error=${encodeURIComponent(
-          err instanceof Error ? err.message : "Connection failed"
-        )}`,
-        req.url
-      )
+      new URL(`/bank?connect_error=${encodeURIComponent(err instanceof Error ? err.message : "Connection failed")}`, req.url)
     );
   }
 }
