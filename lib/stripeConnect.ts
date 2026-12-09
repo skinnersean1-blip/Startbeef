@@ -2,11 +2,18 @@ import type Stripe from "stripe";
 import { stripe } from "@/lib/stripe";
 import { prisma } from "@/lib/prisma";
 
-// Stripe answers "No such account/destination" for accounts deleted, created in test mode, or under another
-// platform account — i.e. IDs this platform key can never use.
+// IDs this platform key can never use: deleted, created in test mode, or under another platform account.
+// Transfers say "No such destination"; account lookups say the key "does not have access to account …
+// (or that account does not exist)" with code account_invalid.
 export function isMissingStripeAccount(err: unknown) {
   const e = err as { code?: string; message?: string } | null;
-  return e?.code === "resource_missing" || /no such (account|destination)/i.test(e?.message ?? "");
+  const message = e?.message ?? "";
+  return (
+    e?.code === "resource_missing" ||
+    e?.code === "account_invalid" ||
+    /no such (account|destination)/i.test(message) ||
+    /does not have access to account|that account does not exist/i.test(message)
+  );
 }
 
 export async function retrieveConnectAccount(accountId: string): Promise<Stripe.Account | null> {
