@@ -46,8 +46,8 @@ export async function createRecipientAccount(opts: { userId: string; email: stri
     configuration: {
       recipient: { capabilities: { stripe_balance: { stripe_transfers: { requested: true } } } },
     },
+    // No default currency: Stripe requires identity.country first, and onboarding collects country itself.
     defaults: {
-      currency: "usd",
       responsibilities: { fees_collector: "application", losses_collector: "application" },
     },
     metadata: { userId: opts.userId },
