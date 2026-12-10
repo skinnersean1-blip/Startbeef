@@ -22,7 +22,12 @@ export async function GET(req: NextRequest) {
       return NextResponse.redirect(new URL("/bank?connect_error=No connected account found", req.url));
     }
 
-    const account = await retrieveConnectAccount(user.stripeConnectAccountId);
+    // Stripe usually activates transfers a few seconds after onboarding ends, so re-check briefly before reporting.
+    let account = await retrieveConnectAccount(user.stripeConnectAccountId);
+    for (let attempt = 0; account && !isPayoutReady(account) && attempt < 3; attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      account = await retrieveConnectAccount(user.stripeConnectAccountId);
+    }
     if (!account) {
       await forgetConnectAccount(session.user.id);
       return NextResponse.redirect(new URL("/bank?connect_error=Your payout account couldn't be found. Please connect again.", req.url));

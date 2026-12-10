@@ -97,7 +97,14 @@ function BankContent() {
     if (res.ok) {
       const data = await res.json();
       setStripeConnected(data.connected);
-      if (data.reconnectRequired) {
+      if (data.connected) {
+        // Stripe can finish activating just after the return redirect; drop the stale "still verifying" notice.
+        setMessage((prev) =>
+          prev?.type === "error" && prev.text.startsWith("Stripe connection failed")
+            ? { type: "success", text: "Stripe account connected. You can now withdraw funds." }
+            : prev
+        );
+      } else if (data.reconnectRequired) {
         setMessage({ type: "error", text: "Your previous payout account couldn't be found on Stripe. Please connect your Stripe account again to withdraw." });
       } else if (data.onboardingIncomplete) {
         setMessage({ type: "error", text: "Your Stripe payout account isn't finished yet. Click Connect to complete Stripe's setup steps." });
