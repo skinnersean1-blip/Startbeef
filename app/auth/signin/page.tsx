@@ -8,6 +8,10 @@ import { BackButton } from "@/components/BackButton";
 import { browserSupportsWebAuthn, startAuthentication } from "@simplewebauthn/browser";
 import { PASSKEY_OFFER_FLAG } from "@/components/PasskeyNudge";
 
+// Must match lib/twoFactor.ts (not imported: that module pulls in server-only code).
+const TWO_FACTOR_REQUIRED = "2FA_REQUIRED";
+const TWO_FACTOR_INVALID = "2FA_INVALID";
+
 function SignInForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -21,6 +25,9 @@ function SignInForm() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  // Second step for accounts with 2FA: the password stays in this form's memory, never in storage.
+  const [needsCode, setNeedsCode] = useState(false);
+  const [code, setCode] = useState("");
 
   const [passkeyLoading, setPasskeyLoading] = useState(false);
   const [passkeySupported, setPasskeySupported] = useState(false);
@@ -53,36 +60,33 @@ function SignInForm() {
     setLoading(true);
 
     try {
-      // First, try signing in to check credentials
+      // The server checks the password and, for 2FA accounts, the code. No session exists until both pass.
       const result = await signIn("credentials", {
         identifier: formData.identifier,
         password: formData.password,
+        totp: needsCode ? code : "",
         redirect: false,
       });
 
+      if (result?.error === TWO_FACTOR_REQUIRED) {
+        setNeedsCode(true);
+        setLoading(false);
+        return;
+      }
+      if (result?.error === TWO_FACTOR_INVALID) {
+        setError("That code didn't work. Enter the current code from your authenticator app, or a backup code.");
+        setCode("");
+        setLoading(false);
+        return;
+      }
       if (result?.error) {
         setError("Invalid email/handle or password");
+        setNeedsCode(false);
+        setCode("");
         setLoading(false);
         return;
       }
 
-      // Check if user has 2FA enabled
-      const statsRes = await fetch("/api/user/stats");
-      if (statsRes.ok) {
-        const stats = await statsRes.json();
-        if (stats.twoFactorEnabled) {
-          // Sign out temporarily and redirect to 2FA page
-          // Store password temporarily for after 2FA verification
-          sessionStorage.setItem("pending-2fa-password", formData.password);
-          sessionStorage.setItem("pending-2fa-email", formData.identifier);
-
-          // Redirect to 2FA verification
-          router.push(`/auth/2fa?email=${encodeURIComponent(formData.identifier)}`);
-          return;
-        }
-      }
-
-      // No 2FA or check failed - proceed normally
       try { sessionStorage.setItem(PASSKEY_OFFER_FLAG, "1"); } catch { /* storage blocked */ }
       router.push(callbackUrl);
       router.refresh();
@@ -162,12 +166,35 @@ function SignInForm() {
           </div>
         </div>
 
+        {needsCode && (
+          <div>
+            <label htmlFor="totp" className="block text-sm font-medium mb-2">
+              🔐 Verification code
+            </label>
+            <p className="text-xs text-beef-text-muted mb-2">
+              Enter the 6-digit code from your authenticator app, or one of your backup codes.
+            </p>
+            <input
+              id="totp"
+              type="text"
+              inputMode="text"
+              autoComplete="one-time-code"
+              autoFocus
+              required
+              value={code}
+              onChange={(e) => setCode(e.target.value.replace(/\s/g, "").slice(0, 32))}
+              className="w-full px-4 py-3 bg-beef-bg-light border border-beef-border rounded-lg focus:outline-none focus:border-beef-gold transition-colors text-center text-2xl font-mono tracking-widest"
+              placeholder="000000"
+            />
+          </div>
+        )}
+
         <button
           type="submit"
-          disabled={loading}
+          disabled={loading || (needsCode && !code)}
           className="w-full btn-primary disabled:opacity-50 disabled:cursor-not-allowed"
         >
-          {loading ? "Signing in..." : "Sign In"}
+          {loading ? (needsCode ? "Verifying..." : "Signing in...") : needsCode ? "Verify & Sign In" : "Sign In"}
         </button>
         <div className="text-center">
           <Link href="/auth/forgot-password" className="text-beef-text-muted hover:text-beef-gold text-xs transition-colors tracking-widest">

@@ -5,6 +5,7 @@ import { prisma } from "./prisma";
 import { isAdmin } from "./admin";
 import { verifyAuthenticationResponse, type AuthenticationResponseJSON } from "@simplewebauthn/server";
 import { allowedOrigin, readChallenge, rpID, toWebAuthnCredential } from "./passkeys";
+import { TWO_FACTOR_INVALID, TWO_FACTOR_REQUIRED, verifyTwoFactorCode } from "./twoFactor";
 
 export const authOptions: NextAuthOptions = {
   session: {
@@ -21,6 +22,7 @@ export const authOptions: NextAuthOptions = {
       credentials: {
         identifier: { label: "Email or Handle", type: "text" },
         password: { label: "Password", type: "password" },
+        totp: { label: "Two-factor code", type: "text" },
       },
       async authorize(credentials) {
         if (!credentials?.identifier || !credentials?.password) {
@@ -49,6 +51,12 @@ export const authOptions: NextAuthOptions = {
 
         if (!isPasswordValid) {
           throw new Error("Invalid credentials");
+        }
+
+        // 2FA is enforced here, on the server: no session exists until the code checks out.
+        if (user.twoFactorEnabled && user.twoFactorSecret) {
+          if (!credentials.totp) throw new Error(TWO_FACTOR_REQUIRED);
+          if (!(await verifyTwoFactorCode(user, credentials.totp))) throw new Error(TWO_FACTOR_INVALID);
         }
 
         return {
