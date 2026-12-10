@@ -173,7 +173,12 @@ function BankContent() {
     } else if (connectError) {
       setMessage({ type: "error", text: `Stripe connection failed: ${connectError}` });
     }
-  }, [depositStatus, searchParams]);
+
+    // Show these one-time results once, then drop them from the address so a reload doesn't replay them.
+    if (depositStatus || connectSuccess || connectError) {
+      router.replace("/bank", { scroll: false });
+    }
+  }, [depositStatus, searchParams, router]);
 
   // Calculate Stripe fees (2.9% + $0.30)
   const calculateFees = (amount: number) => {
