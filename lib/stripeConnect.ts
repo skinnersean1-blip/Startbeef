@@ -35,8 +35,9 @@ export function isPayoutReady(account: RecipientAccount) {
 }
 
 // Stripe no longer allows legacy `type: "express"` accounts with the platform liable for losses, so payout
-// accounts are Accounts v2 recipients: they only receive transfers, and Stripe carries losses and collects
-// its own fees from the account.
+// accounts are Accounts v2 recipients that only receive transfers. For a recipient-only account Stripe
+// requires the platform ("application") as both fees and losses collector. Loss exposure is small because
+// these accounts never take card payments, so they can't be hit by chargebacks.
 export async function createRecipientAccount(opts: { userId: string; email: string | null; displayName: string }) {
   return stripe.v2.core.accounts.create({
     contact_email: opts.email ?? undefined,
@@ -47,7 +48,7 @@ export async function createRecipientAccount(opts: { userId: string; email: stri
     },
     defaults: {
       currency: "usd",
-      responsibilities: { fees_collector: "stripe", losses_collector: "stripe" },
+      responsibilities: { fees_collector: "application", losses_collector: "application" },
     },
     metadata: { userId: opts.userId },
   });
