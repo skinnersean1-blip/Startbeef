@@ -176,7 +176,7 @@ function BankContent() {
 
     // Show these one-time results once, then drop them from the address so a reload doesn't replay them.
     if (depositStatus || connectSuccess || connectError) {
-      router.replace("/bank", { scroll: false });
+      window.history.replaceState(null, "", "/bank");
     }
   }, [depositStatus, searchParams, router]);
 
