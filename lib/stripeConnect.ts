@@ -50,6 +50,10 @@ export async function createRecipientAccount(opts: { userId: string; email: stri
     identity: { country: "us", entity_type: "individual" },
     defaults: {
       currency: "usd",
+      // Stripe asks every payout account for a website or description; players have neither, so supply it.
+      profile: {
+        product_description: "Individual who receives payouts of debate winnings and earnings from the Beef platform (startbeef.com).",
+      },
       responsibilities: { fees_collector: "application", losses_collector: "application" },
     },
     metadata: { userId: opts.userId },
