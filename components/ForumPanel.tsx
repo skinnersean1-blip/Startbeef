@@ -207,6 +207,7 @@ export function ForumPanel() {
         <div className="card-beef border-beef-gold/40">
           <p className="section-label mb-3">NEW THREAD</p>
           {error && <p className="text-xs text-red-400 mb-2">{error}</p>}
+          <ForumImagePicker value={imageUrl} onChange={setImageUrl} onUploadingChange={setUploading}>
           <input
             type="text"
             value={newTitle}
@@ -223,9 +224,7 @@ export function ForumPanel() {
             style={previewStyle}
             className="w-full px-3 py-2 bg-beef-bg-light border border-beef-border focus:outline-none focus:border-beef-gold text-sm resize-none"
           />
-          <div className="mt-2 mb-1">
-            <ForumImagePicker value={imageUrl} onChange={setImageUrl} onUploadingChange={setUploading} />
-          </div>
+          </ForumImagePicker>
           <StyleToolbar
             textColor={textColor}
             fontStyle={fontStyle}

@@ -304,6 +304,7 @@ export default function ForumThreadPage() {
                 </div>
               )}
               {error && <p className="text-xs text-red-400 mb-2">{error}</p>}
+              <ForumImagePicker value={imageUrl} onChange={setImageUrl} onUploadingChange={setUploading}>
               <textarea
                 value={comment}
                 onChange={(e) => setComment(e.target.value.slice(0, 2000))}
@@ -312,9 +313,7 @@ export default function ForumThreadPage() {
                 style={getStyle(textColor, fontStyle)}
                 className="w-full px-3 py-2 bg-beef-bg-light border border-beef-border focus:outline-none focus:border-beef-gold text-sm resize-none"
               />
-              <div className="mt-2 mb-1">
-                <ForumImagePicker value={imageUrl} onChange={setImageUrl} onUploadingChange={setUploading} />
-              </div>
+              </ForumImagePicker>
               <div className="flex items-center justify-between py-2 border-t border-beef-border/40 mb-3">
                 <div className="flex items-center gap-1.5">
                   {[
