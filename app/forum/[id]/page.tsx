@@ -4,7 +4,8 @@ import { useState, useEffect, useCallback, type CSSProperties } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import Link from "next/link";
-import { ForumImage, ForumImagePicker } from "@/components/ForumImagePicker";
+import { ForumImages, ForumImagePicker } from "@/components/ForumImagePicker";
+import { forumImages } from "@/lib/forumMedia";
 
 type Author = {
   id: string;
@@ -18,6 +19,7 @@ type Comment = {
   id: string;
   content: string;
   imageUrl: string | null;
+  imageUrls: string | null;
   parentId: string | null;
   createdAt: string;
   author: Author;
@@ -30,6 +32,7 @@ type Thread = {
   title: string;
   body: string;
   imageUrl: string | null;
+  imageUrls: string | null;
   createdAt: string;
   author: Author;
   comments: Comment[];
@@ -95,9 +98,9 @@ function CommentCard({
           {comment.content && (
             <p className="text-sm leading-relaxed mb-2 whitespace-pre-wrap" style={getStyle(comment.textColor, comment.fontStyle)}>{comment.content}</p>
           )}
-          {comment.imageUrl && (
+          {forumImages(comment).length > 0 && (
             <div className="mb-2">
-              <ForumImage url={comment.imageUrl} compact />
+              <ForumImages urls={forumImages(comment)} compact linked />
             </div>
           )}
           <div className="flex items-center gap-3">
@@ -135,7 +138,7 @@ export default function ForumThreadPage() {
   const [replyTo, setReplyTo] = useState<string | null>(null);
   const [textColor, setTextColor] = useState("");
   const [fontStyle, setFontStyle] = useState("");
-  const [imageUrl, setImageUrl] = useState<string | null>(null);
+  const [images, setImages] = useState<string[]>([]);
   const [uploading, setUploading] = useState(false);
   const [posting, setPosting] = useState(false);
   const [error, setError] = useState("");
@@ -164,20 +167,20 @@ export default function ForumThreadPage() {
   }, [fetchThread]);
 
   const handleComment = async () => {
-    if (!comment.trim() && !imageUrl) return;
+    if (!comment.trim() && images.length === 0) return;
     setPosting(true);
     setError("");
     try {
       const res = await fetch(`/api/forum/thread/${id}/comment`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content: comment.trim(), imageUrl: imageUrl || undefined, parentId: replyTo, textColor: textColor || undefined, fontStyle: fontStyle || undefined }),
+        body: JSON.stringify({ content: comment.trim(), imageUrls: images.length ? images : undefined, parentId: replyTo, textColor: textColor || undefined, fontStyle: fontStyle || undefined }),
       });
       const data = await res.json();
       if (!res.ok) { setError(data.error || "Something went wrong"); return; }
       setThread((prev) => prev ? { ...prev, comments: [...prev.comments, data.comment] } : prev);
       setComment("");
-      setImageUrl(null);
+      setImages([]);
       setReplyTo(null);
     } catch {
       setError("Something went wrong");
@@ -250,9 +253,9 @@ export default function ForumThreadPage() {
             {thread.body && (
               <p className="text-beef-text-muted text-sm leading-relaxed whitespace-pre-wrap" style={getStyle(thread.textColor, thread.fontStyle)}>{thread.body}</p>
             )}
-            {thread.imageUrl && (
+            {forumImages(thread).length > 0 && (
               <div className="mt-3">
-                <ForumImage url={thread.imageUrl} />
+                <ForumImages urls={forumImages(thread)} linked />
               </div>
             )}
             {session?.user && session.user.id !== thread.author.id && (
@@ -304,7 +307,7 @@ export default function ForumThreadPage() {
                 </div>
               )}
               {error && <p className="text-xs text-red-400 mb-2">{error}</p>}
-              <ForumImagePicker value={imageUrl} onChange={setImageUrl} onUploadingChange={setUploading}>
+              <ForumImagePicker value={images} onChange={setImages} onUploadingChange={setUploading}>
               <textarea
                 value={comment}
                 onChange={(e) => setComment(e.target.value.slice(0, 2000))}
@@ -342,7 +345,7 @@ export default function ForumThreadPage() {
               </div>
               <button
                 onClick={handleComment}
-                disabled={posting || uploading || (comment.trim().length === 0 && !imageUrl)}
+                disabled={posting || uploading || (comment.trim().length === 0 && images.length === 0)}
                 className="w-full btn-primary py-2.5 text-sm disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 {posting ? "POSTING..." : "POST REPLY"}

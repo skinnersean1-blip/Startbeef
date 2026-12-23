@@ -4,7 +4,8 @@ import { useState, useEffect, useCallback, type CSSProperties } from "react";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
-import { ForumImage, ForumImagePicker } from "@/components/ForumImagePicker";
+import { ForumImages, ForumImagePicker } from "@/components/ForumImagePicker";
+import { forumImages } from "@/lib/forumMedia";
 
 type ThreadAuthor = {
   handle: string | null;
@@ -18,6 +19,7 @@ type Thread = {
   title: string;
   body: string;
   imageUrl: string | null;
+  imageUrls: string | null;
   createdAt: string;
   textColor: string | null;
   fontStyle: string | null;
@@ -114,7 +116,7 @@ export function ForumPanel() {
   const [newBody, setNewBody] = useState("");
   const [textColor, setTextColor] = useState("");
   const [fontStyle, setFontStyle] = useState("");
-  const [imageUrl, setImageUrl] = useState<string | null>(null);
+  const [images, setImages] = useState<string[]>([]);
   const [uploading, setUploading] = useState(false);
   const [posting, setPosting] = useState(false);
   const [error, setError] = useState("");
@@ -146,7 +148,7 @@ export function ForumPanel() {
   });
 
   const handlePost = async () => {
-    if (!newTitle.trim() || (!newBody.trim() && !imageUrl)) return;
+    if (!newTitle.trim() || (!newBody.trim() && images.length === 0)) return;
     setPosting(true);
     setError("");
     try {
@@ -156,7 +158,7 @@ export function ForumPanel() {
         body: JSON.stringify({
           title: newTitle.trim(),
           body: newBody.trim(),
-          imageUrl: imageUrl || undefined,
+          imageUrls: images.length ? images : undefined,
           textColor: textColor || undefined,
           fontStyle: fontStyle || undefined,
         }),
@@ -166,7 +168,7 @@ export function ForumPanel() {
       setThreads((prev) => [data.thread, ...prev]);
       setNewTitle("");
       setNewBody("");
-      setImageUrl(null);
+      setImages([]);
       setTextColor("");
       setFontStyle("");
       setShowNew(false);
@@ -207,7 +209,7 @@ export function ForumPanel() {
         <div className="card-beef border-beef-gold/40">
           <p className="section-label mb-3">NEW THREAD</p>
           {error && <p className="text-xs text-red-400 mb-2">{error}</p>}
-          <ForumImagePicker value={imageUrl} onChange={setImageUrl} onUploadingChange={setUploading}>
+          <ForumImagePicker value={images} onChange={setImages} onUploadingChange={setUploading}>
           <input
             type="text"
             value={newTitle}
@@ -234,7 +236,7 @@ export function ForumPanel() {
           />
           <button
             onClick={handlePost}
-            disabled={posting || uploading || newTitle.trim().length < 4 || (newBody.trim().length < 1 && !imageUrl)}
+            disabled={posting || uploading || newTitle.trim().length < 4 || (newBody.trim().length < 1 && images.length === 0)}
             className="w-full btn-primary py-2.5 text-sm disabled:opacity-40 disabled:cursor-not-allowed mt-3"
           >
             {posting ? "POSTING..." : "POST THREAD"}
@@ -269,9 +271,9 @@ export function ForumPanel() {
                     {thread.body}
                   </p>
                 )}
-                {thread.imageUrl && (
+                {forumImages(thread).length > 0 && (
                   <div className="mb-3">
-                    <ForumImage url={thread.imageUrl} compact />
+                    <ForumImages urls={forumImages(thread)} compact />
                   </div>
                 )}
                 <div className="flex items-center justify-between text-xs text-beef-text-muted">

@@ -217,6 +217,7 @@ model ForumThread {
   title     String
   body      String
   imageUrl  String?        // optional photo or GIF (Vercel Blob URL)
+  imageUrls String?        // JSON array of up to 4 Blob URLs; imageUrl holds the first, for older posts
   authorId  String
   author    User           @relation(fields: [authorId], references: [id])
   comments  ForumComment[]
@@ -232,6 +233,7 @@ model ForumComment {
   author    User         @relation(fields: [authorId], references: [id])
   content   String
   imageUrl  String?      // optional photo or GIF (Vercel Blob URL)
+  imageUrls String?      // JSON array of up to 4 Blob URLs; imageUrl holds the first, for older posts
   parentId  String?
   textColor String?
   fontStyle String?

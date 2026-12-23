@@ -3,7 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { z } from "zod";
-import { isForumImageUrl } from "@/lib/forumMedia";
+import { FORUM_MAX_IMAGES, forumImageFields, isForumImageUrl } from "@/lib/forumMedia";
 
 export const dynamic = "force-dynamic";
 
@@ -11,11 +11,13 @@ const schema = z
   .object({
     content:   z.string().max(2000).default(""),
     imageUrl:  z.string().refine(isForumImageUrl, "Invalid image").optional(),
+    imageUrls: z.array(z.string().refine(isForumImageUrl, "Invalid image")).max(FORUM_MAX_IMAGES).optional(),
     parentId:  z.string().nullish(),
     textColor: z.string().optional(),
     fontStyle: z.string().optional(),
   })
-  .refine((d) => d.content.trim().length > 0 || d.imageUrl, { message: "Add some text or a photo" });
+  .transform((d) => ({ ...d, images: d.imageUrls ?? (d.imageUrl ? [d.imageUrl] : []) }))
+  .refine((d) => d.content.trim().length > 0 || d.images.length > 0, { message: "Add some text or a photo" });
 
 export async function POST(
   req: NextRequest,
@@ -34,14 +36,14 @@ export async function POST(
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Invalid reply" }, { status: 400 });
   }
-  const { content, imageUrl, parentId, textColor, fontStyle } = parsed.data;
+  const { content, images, parentId, textColor, fontStyle } = parsed.data;
 
   const comment = await prisma.forumComment.create({
     data: {
       threadId,
       authorId: session.user.id,
       content,
-      imageUrl: imageUrl ?? null,
+      ...forumImageFields(images),
       parentId: parentId ?? null,
       textColor: textColor ?? null,
       fontStyle: fontStyle ?? null,

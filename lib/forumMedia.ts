@@ -13,3 +13,23 @@ export function isForumImageUrl(url: string) {
     return false;
   }
 }
+
+export const FORUM_MAX_IMAGES = 4;
+
+// A post's images: the JSON list when present, else the single image older posts stored.
+export function forumImages(post: { imageUrls?: string | null; imageUrl?: string | null }): string[] {
+  if (post.imageUrls) {
+    try {
+      const list = JSON.parse(post.imageUrls);
+      if (Array.isArray(list)) return list.filter((u): u is string => typeof u === "string").slice(0, FORUM_MAX_IMAGES);
+    } catch {
+      /* fall through to the single image */
+    }
+  }
+  return post.imageUrl ? [post.imageUrl] : [];
+}
+
+// Fields to save for a post's images; imageUrl keeps the first so anything reading it still works.
+export function forumImageFields(urls: string[]) {
+  return urls.length ? { imageUrl: urls[0], imageUrls: JSON.stringify(urls) } : { imageUrl: null, imageUrls: null };
+}
