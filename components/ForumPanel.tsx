@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, type CSSProperties } from "react";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
+import { ForumImage, ForumImagePicker } from "@/components/ForumImagePicker";
 
 type ThreadAuthor = {
   handle: string | null;
@@ -16,6 +17,7 @@ type Thread = {
   id: string;
   title: string;
   body: string;
+  imageUrl: string | null;
   createdAt: string;
   textColor: string | null;
   fontStyle: string | null;
@@ -112,6 +114,8 @@ export function ForumPanel() {
   const [newBody, setNewBody] = useState("");
   const [textColor, setTextColor] = useState("");
   const [fontStyle, setFontStyle] = useState("");
+  const [imageUrl, setImageUrl] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
   const [posting, setPosting] = useState(false);
   const [error, setError] = useState("");
 
@@ -142,7 +146,7 @@ export function ForumPanel() {
   });
 
   const handlePost = async () => {
-    if (!newTitle.trim() || !newBody.trim()) return;
+    if (!newTitle.trim() || (!newBody.trim() && !imageUrl)) return;
     setPosting(true);
     setError("");
     try {
@@ -152,6 +156,7 @@ export function ForumPanel() {
         body: JSON.stringify({
           title: newTitle.trim(),
           body: newBody.trim(),
+          imageUrl: imageUrl || undefined,
           textColor: textColor || undefined,
           fontStyle: fontStyle || undefined,
         }),
@@ -161,6 +166,7 @@ export function ForumPanel() {
       setThreads((prev) => [data.thread, ...prev]);
       setNewTitle("");
       setNewBody("");
+      setImageUrl(null);
       setTextColor("");
       setFontStyle("");
       setShowNew(false);
@@ -217,6 +223,9 @@ export function ForumPanel() {
             style={previewStyle}
             className="w-full px-3 py-2 bg-beef-bg-light border border-beef-border focus:outline-none focus:border-beef-gold text-sm resize-none"
           />
+          <div className="mt-2 mb-1">
+            <ForumImagePicker value={imageUrl} onChange={setImageUrl} onUploadingChange={setUploading} />
+          </div>
           <StyleToolbar
             textColor={textColor}
             fontStyle={fontStyle}
@@ -226,7 +235,7 @@ export function ForumPanel() {
           />
           <button
             onClick={handlePost}
-            disabled={posting || newTitle.trim().length < 4 || newBody.trim().length < 1}
+            disabled={posting || uploading || newTitle.trim().length < 4 || (newBody.trim().length < 1 && !imageUrl)}
             className="w-full btn-primary py-2.5 text-sm disabled:opacity-40 disabled:cursor-not-allowed mt-3"
           >
             {posting ? "POSTING..." : "POST THREAD"}
@@ -253,12 +262,19 @@ export function ForumPanel() {
                 >
                   {thread.title}
                 </p>
-                <p
-                  className="text-beef-text-muted text-xs leading-relaxed mb-3 line-clamp-2"
-                  style={getStyle(thread.textColor, thread.fontStyle)}
-                >
-                  {thread.body}
-                </p>
+                {thread.body && (
+                  <p
+                    className="text-beef-text-muted text-xs leading-relaxed mb-3 line-clamp-2"
+                    style={getStyle(thread.textColor, thread.fontStyle)}
+                  >
+                    {thread.body}
+                  </p>
+                )}
+                {thread.imageUrl && (
+                  <div className="mb-3">
+                    <ForumImage url={thread.imageUrl} compact />
+                  </div>
+                )}
                 <div className="flex items-center justify-between text-xs text-beef-text-muted">
                   <span className="text-beef-gold font-bold">{authorName(thread.author)}</span>
                   <div className="flex items-center gap-3">

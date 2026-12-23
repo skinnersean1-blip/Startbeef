@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { z } from "zod";
+import { isForumImageUrl } from "@/lib/forumMedia";
 
 export const dynamic = "force-dynamic";
 
@@ -29,10 +30,13 @@ export async function GET(req: NextRequest) {
   }
 }
 
-const createSchema = z.object({
-  title: z.string().min(4).max(200),
-  body:  z.string().min(1).max(5000),
-});
+const createSchema = z
+  .object({
+    title:    z.string().min(4).max(200),
+    body:     z.string().max(5000).default(""),
+    imageUrl: z.string().refine(isForumImageUrl, "Invalid image").optional(),
+  })
+  .refine((d) => d.body.trim().length > 0 || d.imageUrl, { message: "Add some text or a photo" });
 
 export async function POST(req: NextRequest) {
   const session = await getServerSession(authOptions);
@@ -40,12 +44,15 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const body = await req.json();
-  const { title, body: threadBody } = createSchema.parse(body);
+  const parsed = createSchema.safeParse(await req.json());
+  if (!parsed.success) {
+    return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Invalid post" }, { status: 400 });
+  }
+  const { title, body: threadBody, imageUrl } = parsed.data;
 
   try {
     const thread = await prisma.forumThread.create({
-      data: { title, body: threadBody, authorId: session.user.id },
+      data: { title, body: threadBody, imageUrl: imageUrl ?? null, authorId: session.user.id },
       include: {
         author: { select: { handle: true, username: true, isAnonymous: true, anonHandle: true } },
         _count: { select: { comments: true } },

@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, type CSSProperties } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import Link from "next/link";
+import { ForumImage, ForumImagePicker } from "@/components/ForumImagePicker";
 
 type Author = {
   id: string;
@@ -16,6 +17,7 @@ type Author = {
 type Comment = {
   id: string;
   content: string;
+  imageUrl: string | null;
   parentId: string | null;
   createdAt: string;
   author: Author;
@@ -27,6 +29,7 @@ type Thread = {
   id: string;
   title: string;
   body: string;
+  imageUrl: string | null;
   createdAt: string;
   author: Author;
   comments: Comment[];
@@ -89,7 +92,14 @@ function CommentCard({
             <span className="text-beef-gold text-xs font-bold">{authorName(comment.author)}</span>
             <span className="text-beef-text-muted text-xs">{timeAgo(comment.createdAt)}</span>
           </div>
-          <p className="text-sm leading-relaxed mb-2" style={getStyle(comment.textColor, comment.fontStyle)}>{comment.content}</p>
+          {comment.content && (
+            <p className="text-sm leading-relaxed mb-2 whitespace-pre-wrap" style={getStyle(comment.textColor, comment.fontStyle)}>{comment.content}</p>
+          )}
+          {comment.imageUrl && (
+            <div className="mb-2">
+              <ForumImage url={comment.imageUrl} compact />
+            </div>
+          )}
           <div className="flex items-center gap-3">
             {sessionUserId && (
               <button
@@ -125,6 +135,8 @@ export default function ForumThreadPage() {
   const [replyTo, setReplyTo] = useState<string | null>(null);
   const [textColor, setTextColor] = useState("");
   const [fontStyle, setFontStyle] = useState("");
+  const [imageUrl, setImageUrl] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
   const [posting, setPosting] = useState(false);
   const [error, setError] = useState("");
 
@@ -152,19 +164,20 @@ export default function ForumThreadPage() {
   }, [fetchThread]);
 
   const handleComment = async () => {
-    if (!comment.trim()) return;
+    if (!comment.trim() && !imageUrl) return;
     setPosting(true);
     setError("");
     try {
       const res = await fetch(`/api/forum/thread/${id}/comment`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content: comment.trim(), parentId: replyTo, textColor: textColor || undefined, fontStyle: fontStyle || undefined }),
+        body: JSON.stringify({ content: comment.trim(), imageUrl: imageUrl || undefined, parentId: replyTo, textColor: textColor || undefined, fontStyle: fontStyle || undefined }),
       });
       const data = await res.json();
       if (!res.ok) { setError(data.error || "Something went wrong"); return; }
       setThread((prev) => prev ? { ...prev, comments: [...prev.comments, data.comment] } : prev);
       setComment("");
+      setImageUrl(null);
       setReplyTo(null);
     } catch {
       setError("Something went wrong");
@@ -234,7 +247,14 @@ export default function ForumThreadPage() {
               <span className="text-beef-text-muted text-xs">{timeAgo(thread.createdAt)}</span>
             </div>
             <h1 className="text-2xl font-bold mb-3" style={getStyle(thread.textColor, thread.fontStyle)}>{thread.title}</h1>
-            <p className="text-beef-text-muted text-sm leading-relaxed whitespace-pre-wrap" style={getStyle(thread.textColor, thread.fontStyle)}>{thread.body}</p>
+            {thread.body && (
+              <p className="text-beef-text-muted text-sm leading-relaxed whitespace-pre-wrap" style={getStyle(thread.textColor, thread.fontStyle)}>{thread.body}</p>
+            )}
+            {thread.imageUrl && (
+              <div className="mt-3">
+                <ForumImage url={thread.imageUrl} />
+              </div>
+            )}
             {session?.user && session.user.id !== thread.author.id && (
               <div className="mt-4 pt-3 border-t border-beef-border/40">
                 <button
@@ -274,7 +294,7 @@ export default function ForumThreadPage() {
               </p>
               {replyTarget && (
                 <div className="text-xs text-beef-text-muted bg-beef-bg-light border border-beef-border rounded px-3 py-2 mb-3 line-clamp-2">
-                  &ldquo;{replyTarget.content}&rdquo;
+                  &ldquo;{replyTarget.content || "📷 Photo"}&rdquo;
                   <button
                     onClick={() => setReplyTo(null)}
                     className="ml-2 text-beef-text-muted hover:text-beef-gold"
@@ -292,6 +312,9 @@ export default function ForumThreadPage() {
                 style={getStyle(textColor, fontStyle)}
                 className="w-full px-3 py-2 bg-beef-bg-light border border-beef-border focus:outline-none focus:border-beef-gold text-sm resize-none"
               />
+              <div className="mt-2 mb-1">
+                <ForumImagePicker value={imageUrl} onChange={setImageUrl} onUploadingChange={setUploading} />
+              </div>
               <div className="flex items-center justify-between py-2 border-t border-beef-border/40 mb-3">
                 <div className="flex items-center gap-1.5">
                   {[
@@ -320,7 +343,7 @@ export default function ForumThreadPage() {
               </div>
               <button
                 onClick={handleComment}
-                disabled={posting || comment.trim().length === 0}
+                disabled={posting || uploading || (comment.trim().length === 0 && !imageUrl)}
                 className="w-full btn-primary py-2.5 text-sm disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 {posting ? "POSTING..." : "POST REPLY"}

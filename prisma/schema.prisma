@@ -216,6 +216,7 @@ model ForumThread {
   id        String         @id @default(cuid())
   title     String
   body      String
+  imageUrl  String?        // optional photo or GIF (Vercel Blob URL)
   authorId  String
   author    User           @relation(fields: [authorId], references: [id])
   comments  ForumComment[]
@@ -230,6 +231,7 @@ model ForumComment {
   authorId  String
   author    User         @relation(fields: [authorId], references: [id])
   content   String
+  imageUrl  String?      // optional photo or GIF (Vercel Blob URL)
   parentId  String?
   textColor String?
   fontStyle String?
