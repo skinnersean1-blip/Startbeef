@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
 const CATEGORIES = [
@@ -12,16 +14,7 @@ const CATEGORIES = [
   { key: "CALLOUTS", label: "CALLOUTS" },
 ];
 
-const HOT_TOPICS = [
-  "Iran War",
-  "Donald Trump",
-  "Joe Biden",
-  "Ukraine War",
-  "Strait of Hormuz",
-  "Foreign Policy",
-  "Abortion",
-  "SCOTUS",
-];
+type HotTopic = { slug: string; name: string; people: number; rising: boolean };
 
 const SORTS = [
   { key: "hot", label: "HOT POT" },
@@ -35,6 +28,14 @@ export function BrowseBar() {
   const params = useSearchParams();
   const catParam = params.get("cat") || "ALL";
   const sort = params.get("sort") || "hot";
+  // What people on Beef are actually talking about (lib/topics.ts), not a fixed list.
+  const [hotTopics, setHotTopics] = useState<HotTopic[]>([]);
+  useEffect(() => {
+    fetch("/api/topics/hot")
+      .then((res) => (res.ok ? res.json() : { topics: [] }))
+      .then((data) => setHotTopics(data.topics ?? []))
+      .catch(() => setHotTopics([]));
+  }, []);
 
   // Parse selected categories (comma-separated)
   const selectedCategories = catParam === "ALL" ? ["ALL"] : catParam.split(",").filter(Boolean);
@@ -120,22 +121,22 @@ export function BrowseBar() {
         </div>
 
         {/* Hot topics — horizontally scrollable on mobile */}
-        <div className="flex items-center gap-2 overflow-x-auto scrollbar-hide pb-1">
-          <span className="section-label shrink-0">🔥 HOT</span>
-          {HOT_TOPICS.map((topic) => (
-            <button
-              key={topic}
-              onClick={() => toggleCategory(topic)}
-              className={`text-xs font-bold px-3 py-1 rounded-full border transition-all duration-150 shrink-0 ${
-                selectedCategories.includes(topic)
-                  ? "border-beef-orange bg-beef-orange/10 text-beef-orange"
-                  : "border-beef-border/60 text-beef-text-muted hover:border-beef-orange/50 hover:text-beef-text"
-              }`}
-            >
-              {topic}
-            </button>
-          ))}
-        </div>
+        {hotTopics.length > 0 && (
+          <div className="flex items-center gap-2 overflow-x-auto scrollbar-hide pb-1">
+            <span className="section-label shrink-0">🔥 HOT</span>
+            {hotTopics.map((topic) => (
+              <Link
+                key={topic.slug}
+                href={`/topic/${topic.slug}`}
+                title={`${topic.people} ${topic.people === 1 ? "person" : "people"} talking about this this week`}
+                className="text-xs font-bold px-3 py-1 rounded-full border transition-all duration-150 shrink-0 border-beef-border/60 text-beef-text-muted hover:border-beef-orange/50 hover:text-beef-text"
+              >
+                {topic.rising && <span className="text-beef-orange mr-1">↑</span>}
+                {topic.name}
+              </Link>
+            ))}
+          </div>
+        )}
 
       </div>
     </div>

@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { categorizeClaim } from "@/lib/categorize";
+import { tagActivity } from "@/lib/topics";
 import { ANTE_MIN, ANTE_MAX } from "@/lib/stripe";
 import { sendAdminNewBeefEmail } from "@/lib/email";
 import { DEFAULT_BEEF_HOURS, MAX_BEEF_HOURS, MIN_BEEF_HOURS } from "@/lib/beefDuration";
@@ -95,6 +96,9 @@ export async function POST(req: NextRequest) {
     const challengerName = challengerIsAnon
       ? (user as any).anonHandle ?? "GHOST"
       : `@${session.user.handle || session.user.username}`;
+    inBackground("topics:beef", () =>
+      tagActivity({ type: "BEEF", id: beef.id, rootId: beef.id, userId: beef.challengerId, createdAt: beef.createdAt, text: claim })
+    );
     inBackground("email:admin-new-beef", () => sendAdminNewBeefEmail(beef.id, claim, challengerName));
 
     const beefWithSelect = await prisma.beef.findUnique({

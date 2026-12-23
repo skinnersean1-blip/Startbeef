@@ -355,3 +355,10 @@ This is currently a private project. Contributions will be opened up in future p
 
 *Put money where your mouth is.*
 # Trigger redeploy after Sidecard table creation
+
+## Product goals
+
+Beef has two goals, and new features should serve them:
+
+1. **Mine and aggregate data on opinions in every way we can**: what people talk about, how often, how many different people, for how long, and how they feel about it (`lib/topics.ts`, admin **Topics** tab, `/topic/[slug]` pages).
+2. **Reward fact-based debate, not the loudest voice in the room.** Rankings count each person at most once per topic per day, and contributions that back their claims with reasons or sources count for more.

@@ -6,6 +6,7 @@ import { useSession } from "next-auth/react";
 import Link from "next/link";
 import { ForumImages, ForumImagePicker } from "@/components/ForumImagePicker";
 import { forumImages } from "@/lib/forumMedia";
+import { TopicChips } from "@/components/TopicChips";
 
 type Author = {
   id: string;
@@ -33,6 +34,8 @@ type Thread = {
   body: string;
   imageUrl: string | null;
   imageUrls: string | null;
+  categories?: string[];
+  topics?: { slug: string; name: string }[];
   createdAt: string;
   author: Author;
   comments: Comment[];
@@ -258,6 +261,16 @@ export default function ForumThreadPage() {
                 <ForumImages urls={forumImages(thread)} linked />
               </div>
             )}
+            {(thread.categories?.length || thread.topics?.length) ? (
+              <div className="mt-4 flex flex-wrap items-center gap-2">
+                {thread.categories?.map((cat) => (
+                  <span key={cat} className="text-[10px] font-bold tracking-widest text-beef-gold bg-beef-gold/10 px-2.5 py-1 rounded-full border border-beef-gold/30">
+                    {cat}
+                  </span>
+                ))}
+                <TopicChips topics={thread.topics ?? []} />
+              </div>
+            ) : null}
             {session?.user && session.user.id !== thread.author.id && (
               <div className="mt-4 pt-3 border-t border-beef-border/40">
                 <button

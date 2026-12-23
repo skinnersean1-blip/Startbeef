@@ -4,6 +4,8 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { z } from "zod";
 import { FORUM_MAX_IMAGES, forumImageFields, isForumImageUrl } from "@/lib/forumMedia";
+import { inBackground } from "@/lib/background";
+import { tagActivity } from "@/lib/topics";
 
 export const dynamic = "force-dynamic";
 
@@ -60,6 +62,12 @@ export async function POST(req: NextRequest) {
         _count: { select: { comments: true } },
       },
     });
+    inBackground("topics:thread", () =>
+      tagActivity({
+        type: "THREAD", id: thread.id, rootId: thread.id, userId: thread.authorId, createdAt: thread.createdAt,
+        text: `${title}\n\n${threadBody}`, imageUrls: images,
+      })
+    );
     return NextResponse.json({ thread }, { status: 201 });
   } catch (err: any) {
     console.error("POST /api/forum error:", err);

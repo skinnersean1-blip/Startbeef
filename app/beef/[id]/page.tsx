@@ -10,6 +10,8 @@ import { InviteGateButton } from "@/components/InviteGate";
 import { formatHours } from "@/lib/beefDuration";
 import { BeefThread } from "@/components/BeefThread";
 import { BackButton } from "@/components/BackButton";
+import { TopicChips } from "@/components/TopicChips";
+import { postTags } from "@/lib/topics";
 import { PredictionMarket } from "@/components/PredictionMarket";
 import { PeanutGallery } from "@/components/PeanutGallery";
 import { MyExposure } from "@/components/MyExposure";
@@ -46,6 +48,7 @@ export default async function BeefPage({ params }: { params: Promise<{ id: strin
   if (!beef) notFound();
 
   const categories: string[] = JSON.parse(beef.categories || "[]");
+  const { topics } = await postTags("BEEF", beef.id);
   const status = STATUS_LABELS[beef.status] ?? { label: beef.status, color: "text-muted" };
 
   const displayName = (
@@ -109,13 +112,14 @@ export default async function BeefPage({ params }: { params: Promise<{ id: strin
           </div>
 
           {/* Categories */}
-          {categories.length > 0 && (
-            <div className="flex gap-2 mb-6">
+          {(categories.length > 0 || topics.length > 0) && (
+            <div className="flex flex-wrap gap-2 mb-6">
               {categories.map((cat) => (
                 <span key={cat} className="text-xs font-bold tracking-widest text-beef-gold bg-beef-gold/10 px-3 py-1 rounded-full border border-beef-gold/30">
                   {cat}
                 </span>
               ))}
+              <TopicChips topics={topics} />
             </div>
           )}
 

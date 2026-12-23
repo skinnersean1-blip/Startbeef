@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { postTags } from "@/lib/topics";
 
 export const dynamic = "force-dynamic";
 
@@ -23,5 +24,6 @@ export async function GET(
   });
 
   if (!thread) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  return NextResponse.json({ thread });
+  const tags = await postTags("THREAD", id);
+  return NextResponse.json({ thread: { ...thread, ...tags } });
 }

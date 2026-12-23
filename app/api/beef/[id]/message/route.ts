@@ -4,6 +4,7 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { notifyNewMessage } from "@/lib/push";
 import { inBackground } from "@/lib/background";
+import { tagActivity } from "@/lib/topics";
 
 export const dynamic = "force-dynamic";
 
@@ -53,6 +54,12 @@ export async function POST(
   // Send push notification to other participant
   const authorId = session.user.id;
   inBackground("push:new-message", () => notifyNewMessage(id, authorId));
+  inBackground("topics:message", () =>
+    tagActivity({
+      type: "MESSAGE", id: message.id, rootId: id, userId: authorId, createdAt: message.createdAt,
+      text: message.content, context: `Debate claim: ${beef.claim}`,
+    })
+  );
 
   return NextResponse.json({ message }, { status: 201 });
 }

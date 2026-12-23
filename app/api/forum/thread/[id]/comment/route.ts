@@ -4,6 +4,8 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { z } from "zod";
 import { FORUM_MAX_IMAGES, forumImageFields, isForumImageUrl } from "@/lib/forumMedia";
+import { inBackground } from "@/lib/background";
+import { tagActivity } from "@/lib/topics";
 
 export const dynamic = "force-dynamic";
 
@@ -52,6 +54,13 @@ export async function POST(
       author: { select: { id: true, handle: true, username: true, isAnonymous: true, anonHandle: true } },
     },
   });
+
+  inBackground("topics:comment", () =>
+    tagActivity({
+      type: "COMMENT", id: comment.id, rootId: threadId, userId: comment.authorId, createdAt: comment.createdAt,
+      text: content, imageUrls: images, context: `Thread: ${thread.title}\n\n${thread.body}`,
+    })
+  );
 
   return NextResponse.json({ comment }, { status: 201 });
 }

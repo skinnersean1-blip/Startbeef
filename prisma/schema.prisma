@@ -359,3 +359,49 @@ model DirectMessage {
 
   createdAt       DateTime      @default(now())
 }
+
+// ── Opinion mining ──────────────────────────────────────────────────────────
+// Every Beef claim, debate message, board post and reply is read once by Claude and
+// tagged with the specific subjects it is about. A mention is one piece of activity
+// on one topic, with the author's sentiment toward it and how well the post backs its
+// claims, so topics can be measured by how often, how many people, for how long, and
+// how fact-based the conversation is. See lib/topics.ts.
+model Topic {
+  id        String         @id @default(cuid())
+  slug      String         @unique
+  name      String
+  pinned    Boolean        @default(false) // admin: always show in HOT
+  hidden    Boolean        @default(false) // admin: never show publicly
+  createdAt DateTime       @default(now())
+  mentions  TopicMention[]
+}
+
+model TopicMention {
+  id         String   @id @default(cuid())
+  topicId    String
+  topic      Topic    @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  userId     String?
+  sourceType String   // BEEF | MESSAGE | BET | THREAD | COMMENT
+  sourceId   String
+  rootId     String   // the beef or board thread the activity belongs to
+  sentiment  String?  // the author's view of the topic: positive | negative | neutral | mixed
+  evidence   Int?     // 0 bare assertion, 1 gives reasons or specifics, 2 cites a checkable source
+  createdAt  DateTime // when the activity happened (not when it was analyzed)
+
+  @@unique([topicId, sourceType, sourceId])
+  @@index([createdAt])
+  @@index([rootId])
+}
+
+// One row per piece of activity Claude has read, even when it found no topic,
+// so older posts can be backfilled without reading anything twice.
+model OpinionScan {
+  id         String   @id @default(cuid())
+  sourceType String
+  sourceId   String
+  categories String   @default("[]")
+  evidence   Int?
+  analyzedAt DateTime @default(now())
+
+  @@unique([sourceType, sourceId])
+}

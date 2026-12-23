@@ -4,10 +4,10 @@ const CATEGORIES = ["CURRENT EVENTS", "POLITICS", "CULTURE", "SPORTS", "TECH", "
 type Category = typeof CATEGORIES[number];
 
 // AI should never select CUSTOM - it's for admin manual override only
-const AI_CATEGORIES = ["CURRENT EVENTS", "POLITICS", "CULTURE", "SPORTS", "TECH", "CALLOUTS"] as const;
+export const AI_CATEGORIES = ["CURRENT EVENTS", "POLITICS", "CULTURE", "SPORTS", "TECH", "CALLOUTS"] as const;
 type AICategory = typeof AI_CATEGORIES[number];
 
-const CATEGORY_DEFINITIONS = `
+export const CATEGORY_DEFINITIONS = `
 - CURRENT EVENTS: breaking news, trending topics, recent events, timely issues that don't neatly fit other categories
 - POLITICS: government, elections, politicians, policy, political parties, law, geopolitics, war, diplomacy, public officials (presidents, senators, ministers, VPs, etc.)
 - CULTURE: entertainment, music, film, art, social trends, celebrities, media, religion, lifestyle, philosophy

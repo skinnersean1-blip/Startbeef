@@ -3,6 +3,8 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { isTestAccount } from "@/lib/accounting";
+import { inBackground } from "@/lib/background";
+import { tagBet } from "@/lib/topics";
 import { z } from "zod";
 
 export const dynamic = "force-dynamic";
@@ -152,6 +154,8 @@ export async function POST(
         sideVolume: { increment: netStake },
       },
     });
+
+    inBackground("topics:bet", () => tagBet({ id: sidecard.id, beefId, userId: sidecard.userId, createdAt: sidecard.createdAt }));
 
     return NextResponse.json({
       success: true,

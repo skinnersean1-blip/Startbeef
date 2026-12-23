@@ -4,10 +4,11 @@ import { useEffect, useState, useCallback } from "react";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { TopicsTab } from "@/components/admin/TopicsTab";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
-type Tab = "overview" | "users" | "beefs" | "withdrawals" | "fees" | "insights" | "interests" | "flagged";
+type Tab = "overview" | "users" | "beefs" | "withdrawals" | "fees" | "insights" | "topics" | "interests" | "flagged";
 
 type FeeMonth = {
   month: string;
@@ -1441,6 +1442,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "withdrawals",  label: "Withdrawals"  },
   { id: "fees",         label: "Fees"         },
   { id: "insights",     label: "Insights"     },
+  { id: "topics",       label: "Topics"       },
   { id: "interests",    label: "Interests"    },
 ];
 
@@ -1516,6 +1518,7 @@ export default function AdminPage() {
         {tab === "withdrawals" && <WithdrawalsTab />}
         {tab === "fees"        && <FeesTab />}
         {tab === "insights"    && <InsightsTab />}
+        {tab === "topics"      && <TopicsTab />}
         {tab === "interests"   && <InterestsTab />}
       </div>
     </div>

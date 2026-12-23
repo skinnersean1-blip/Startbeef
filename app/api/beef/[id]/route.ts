@@ -3,6 +3,8 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { categorizeClaim } from "@/lib/categorize";
+import { inBackground } from "@/lib/background";
+import { tagActivity } from "@/lib/topics";
 import { z } from "zod";
 
 export const dynamic = "force-dynamic";
@@ -51,6 +53,9 @@ export async function PATCH(
     where: { id },
     data: { claim, categories: JSON.stringify(categories) },
   });
+  inBackground("topics:beef-edit", () =>
+    tagActivity({ type: "BEEF", id, rootId: id, userId: beef.challengerId, createdAt: beef.createdAt, text: claim })
+  );
 
   return NextResponse.json({ beef: updated });
 }
