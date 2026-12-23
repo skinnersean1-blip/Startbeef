@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 const schema = z.object({
   content:   z.string().min(1).max(2000),
-  parentId:  z.string().optional(),
+  parentId:  z.string().nullish(), // the form sends null for a top-level reply
   textColor: z.string().optional(),
   fontStyle: z.string().optional(),
 });
