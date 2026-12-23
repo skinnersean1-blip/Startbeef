@@ -7,6 +7,7 @@ import { AuthHeader } from "@/components/AuthHeader";
 import { HeroCTA } from "@/components/HeroCTA";
 import { BrowseBar } from "@/components/BrowseBar";
 import { ForumPanel } from "@/components/ForumPanel";
+import { MobileSwipePanels } from "@/components/MobileSwipePanels";
 import { SearchBar } from "@/components/SearchBar";
 import { NotificationPromptModal } from "@/components/NotificationPromptModal";
 
@@ -242,12 +243,15 @@ export default async function Home({
         </div>
       </section>
 
-      {/* Two-column layout: beefs left, forum right */}
+      {/* Beefs left, forum right on desktop; swipe between them on phones */}
       <section id="feed" className="container-beef py-6 pb-24">
-        <div className="flex flex-col lg:flex-row gap-8 items-start">
-
-          {/* Left: Beef tiles */}
-          <div className="flex-1 min-w-0">
+        <MobileSwipePanels
+          leftClassName="flex-1 min-w-0"
+          rightClassName="lg:w-[46%] lg:sticky lg:top-6 shrink-0"
+          right={<ForumPanel />}
+          left={
+          /* Left: Beef tiles */
+          <div>
             {feed.length === 0 ? (
               <div className="card-beef text-center py-20">
                 <p className="text-3xl font-bold mb-4">NO BEEFS YET.</p>
@@ -389,13 +393,8 @@ export default async function Home({
               );
             })()}
           </div>
-
-          {/* Right: Forum panel */}
-          <div className="w-full lg:w-[46%] lg:sticky lg:top-6 shrink-0">
-            <ForumPanel />
-          </div>
-
-        </div>
+          }
+        />
       </section>
 
       <footer className="container-beef py-10 border-t border-beef-border">
